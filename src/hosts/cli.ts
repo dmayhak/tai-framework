@@ -1938,7 +1938,7 @@ async function main(): Promise<void> {
             say: (line) => console.log(`${new Date().toISOString()} ${line}`),
             preflight: async () => {
                 const { envFileFound, env } = await cloneEnvironment(clonePath, process.env);
-                const local = localPreflightFailure({ aiSession: inAiSession(), startedIn: await realPath(process.cwd()), clonePath: await realPath(clonePath), cloneIsGitRepo: await cloneIsGitRepo(clonePath), envFileFound, env });
+                const local = localPreflightFailure({ aiSession: inAiSession(), startedIn: await realPath(process.cwd()), clonePath, resolvedClonePath: await realPath(clonePath), cloneIsGitRepo: await cloneIsGitRepo(clonePath), envFileFound, env });
                 return local ?? checkFailure(await runCloneCheck(clonePath, env));
             },
             refresh: () => refreshClone(realRefreshGit(clonePath)),

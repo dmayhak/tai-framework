@@ -576,6 +576,19 @@ describe("chooseProjects: the safety switches with a broken list", () => {
             assert.match(r.note ?? "", /Pausing "tai"/);
         }
     });
+    it("resume works from the name alone when the list is damaged or lacks the project, so a pause is never stranded", async () => {
+        const r = await chooseProjects("resume", "tai", "/svc", async () => "{not json", units([]), []);
+        assert.equal(r.chosen[0]!.key, "tai");
+        assert.match(r.note ?? "", /Resuming "tai"/);
+        const gone = await chooseProjects("resume", "old", "/svc", async () => list, units([]), []);
+        assert.equal(gone.chosen[0]!.key, "old");
+    });
+    it("status for every project with no list says so as a problem and chooses none, so the pause for all can still be shown", async () => {
+        const problems: string[] = [];
+        const r = await chooseProjects("status", undefined, "/svc", async () => null, units([]), problems);
+        assert.deepEqual(r.chosen, []);
+        assert.match(problems.join("\n"), /no project list at \/svc\/projects\.json/);
+    });
     it("a project in the list is chosen with no note; a reading error does not fall back for other actions", async () => {
         const r = await chooseProjects("kick", "tai", "/svc", async () => list, units([]), []);
         assert.equal(r.chosen[0]!.key, "tai");

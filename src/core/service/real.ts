@@ -6,6 +6,7 @@
  * for the checks that read Jira, and `do-dev-tasks` for the work itself). Parsing is tested; the process and git pieces are thin.
  */
 
+import { DEFAULT_CAP, DEFAULT_WAIT_HOURS } from "./defaults.js";
 import { execFile, spawn } from "node:child_process";
 import { appendFile, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -26,8 +27,7 @@ import { expandHome, redactRemote, resolveServiceRoot, type PathState, type Setu
 
 const execFileAsync = promisify(execFile);
 
-export const DEFAULT_WAIT_HOURS = 5;
-export const DEFAULT_CAP = 3;
+export { DEFAULT_CAP, DEFAULT_WAIT_HOURS };
 export const RESULT_FILE = "run-result.json";
 
 export interface ServiceRunArgs {

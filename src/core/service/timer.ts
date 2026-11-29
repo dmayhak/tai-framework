@@ -11,7 +11,7 @@
 
 import { dirname, join, resolve } from "node:path";
 
-import { DEFAULT_CAP, DEFAULT_WAIT_HOURS } from "./real.js";
+import { DEFAULT_CAP, DEFAULT_WAIT_HOURS } from "./defaults.js";
 import { readLockHolder, type LockInfo } from "./lock.js";
 import { isInside, realPath } from "./preflight.js";
 import { entryFromKey, findProject, parseProjects, PROJECTS_FILE, type ProjectEntry } from "./setup.js";
@@ -399,6 +399,11 @@ export async function chooseProjects(
     let failure: unknown;
     try {
         const text = await readList(configPath);
+        if (text === null && action === "status" && project === undefined) {
+            // `status` is what a person runs to see why nothing runs, and the pause for every project needs no list: say the list is missing and still show it.
+            problems.push(`There is no project list at ${configPath}.`);
+            return { chosen: [] };
+        }
         if (text === null) throw new Error(`There is no project list at ${configPath}. Make it with one entry per project, as \`tai service setup\` describes.`);
         // `status` for every project reports a clash as a line and still shows the others; the other actions refuse on a clash that involves their project.
         entries = parseProjects(text, root, configPath, undefined, project, action === "status" ? problems : undefined);
@@ -406,9 +411,9 @@ export async function chooseProjects(
     } catch (e) {
         failure = e;
     }
-    const fallback = (action === "uninstall" || action === "pause") && project !== undefined ? entryFromKey(project, root) : null;
+    const fallback = (action === "uninstall" || action === "pause" || action === "resume") && project !== undefined ? entryFromKey(project, root) : null;
     // A healthy list that simply lacks the project: uninstall still goes ahead, pause only for a project that has a unit.
     const knownToUnit = fallback !== null && (await deps.readFile(join(deps.unitDir, serviceUnitName(fallback.key)))) !== null;
     if (!fallback || (action === "pause" && entries !== undefined && !knownToUnit)) throw failure;
-    return { chosen: [fallback], note: `Note: ${failure instanceof Error ? failure.message : String(failure)}\n${action === "pause" ? "Pausing" : "Removing the timer for"} "${project}" by its name alone.` };
+    return { chosen: [fallback], note: `Note: ${failure instanceof Error ? failure.message : String(failure)}\n${action === "pause" ? "Pausing" : action === "resume" ? "Resuming" : "Removing the timer for"} "${project}" by its name alone.` };
 }

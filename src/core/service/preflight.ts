@@ -75,6 +75,8 @@ export interface LocalPreflightFacts {
     /** The directory the command was started in, when it is known (a person's own start). The service's clone is never a folder a person works in. */
     readonly startedIn?: string;
     readonly clonePath: string;
+    /** The clone with symlinks resolved, for the "started inside it" comparison only; messages name `clonePath`, as the person wrote it. */
+    readonly resolvedClonePath?: string;
     readonly cloneIsGitRepo: boolean;
     readonly envFileFound: boolean;
     /** The clone's `.env` laid over the process environment, as the run will see it. */
@@ -86,7 +88,7 @@ export function localPreflightFailure(facts: LocalPreflightFacts): string | null
     if (facts.aiSession) {
         return "this is an AI session, which the unattended run refuses: run `tai service run` from a plain terminal, or let the timer start it";
     }
-    if (facts.startedIn !== undefined && isInside(facts.startedIn, facts.clonePath)) {
+    if (facts.startedIn !== undefined && isInside(facts.startedIn, facts.resolvedClonePath ?? facts.clonePath)) {
         return `this was started from inside the clone ${facts.clonePath}: the clone is the service's own folder, so a checkout you work in must not be it. Give the project another "clone" path in projects.json and run \`tai service setup <project>\`, then start this from your own folder`;
     }
     if (!facts.cloneIsGitRepo) {

@@ -52,6 +52,12 @@ describe("preflight (TAI-770 AC-2)", () => {
         assert.equal(localPreflightFailure(FACTS), null, "no start folder given (the check the clone runs on itself)");
     });
 
+    it("compares the symlink-resolved clone for the containment but names the clone as the person wrote it", () => {
+        const msg = localPreflightFailure({ ...FACTS, clonePath: "/link/repo", resolvedClonePath: "/c/repo", startedIn: "/c/repo/src" })!;
+        assert.match(msg, /started from inside the clone \/link\/repo/);
+        assert.equal(localPreflightFailure({ ...FACTS, clonePath: "/link/repo", resolvedClonePath: "/c/repo", startedIn: "/link/repo" }), null, "the written path is not what is compared");
+    });
+
     it("names a credential missing BY ROLE and which variable", () => {
         const { TAI_REVIEWER_GITHUB_TOKEN: _drop, ...noReviewer } = GITHUB_ENV;
         assert.deepEqual(missingCredential(noReviewer), { role: "reviewer", variables: ["TAI_REVIEWER_GITHUB_TOKEN"] });
