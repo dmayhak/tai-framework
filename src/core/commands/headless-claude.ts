@@ -263,7 +263,8 @@ export function stopRunsOnInterrupt(): void {
 
 /** What a run stopped by its timeout says: the timeout in minutes to one decimal, as configured. */
 export function stoppedSummary(timeoutMs: number): string {
-    return `the run was stopped after ${Number((timeoutMs / 60000).toFixed(1))} minutes`;
+    const minutes = Number((timeoutMs / 60000).toFixed(1));
+    return `the run was stopped after ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
 /** `text` with the values of credential-looking environment variables and bearer tokens masked, since it is posted to a ticket. */

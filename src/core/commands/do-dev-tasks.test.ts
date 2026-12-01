@@ -803,6 +803,7 @@ describe("one listing per look, a dirty tree, and the process layer (TAI-633, PR
         }
         assert.equal(stoppedSummary(90_000), "the run was stopped after 1.5 minutes");
         assert.equal(stoppedSummary(150_000), "the run was stopped after 2.5 minutes");
+        assert.equal(stoppedSummary(60_000), "the run was stopped after 1 minute");
     });
 
     it("redactSecrets masks bearer tokens and credential-looking environment values", () => {
