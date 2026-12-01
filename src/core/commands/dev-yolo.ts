@@ -102,6 +102,12 @@ export function ownDecisionCount(activity: readonly PullRequestActivity[], revie
     return n;
 }
 
+/** TAI-799: the stop line for commits a run left on the PR's branch that the host lacks; `after` names the run ("the fix run", "the conflict resolution"). */
+function unpushedStop(left: readonly string[], after: string): string {
+    const plural = left.length !== 1;
+    return `the checkout has ${left.length} commit${plural ? "s" : ""} (${left.slice(0, 5).join(", ")}) that ${plural ? "are" : "is"} not on the PR after ${after}, so the push did not happen (a refused command is the usual cause).`;
+}
+
 export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOutcome> {
     const key = task.issue.key;
     const say = async (done: string, stoppedAt: string, next: string): Promise<DevTaskOutcome> => {
@@ -158,11 +164,10 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 // TAI-799: a commit that never reached the PR is not a decision: the review would approve the old head and the fix would be lost.
                 const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
                 if (left.length > 0) {
-                    const shown = left.slice(0, 5).join(", ");
                     const lastWords = fixed.summary.trim() ? ` The fix run's last words: ${fixed.summary.trim().slice(0, 400)}` : "";
                     return await say(
                         `The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`,
-                        `the checkout has ${left.length} commit${left.length === 1 ? "" : "s"} (${shown}) that ${left.length === 1 ? "is" : "are"} not on the PR after the fix run, so the push did not happen (a refused command is the usual cause).${lastWords}`,
+                        `${unpushedStop(left, "the fix run")}${lastWords}`,
                         "push the branch by hand (the commits are in the run's checkout), or read the PR comments and finish the decisions by hand.",
                     );
                 }
@@ -189,7 +194,7 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
                 if (left.length > 0) {
                     const lastWords = resolved.summary.trim() ? ` The resolution run's last words: ${resolved.summary.trim().slice(0, 400)}` : "";
-                    return await say(where, `the checkout has ${left.length} commit${left.length === 1 ? "" : "s"} (${left.slice(0, 5).join(", ")}) that ${left.length === 1 ? "is" : "are"} not on the PR after the conflict resolution, so the push did not happen (a refused command is the usual cause).${lastWords}`, "push the branch by hand (the commits are in the run's checkout), then run the ticket again.");
+                    return await say(where, `${unpushedStop(left, "the conflict resolution")}${lastWords}`, "push the branch by hand (the commits are in the run's checkout), then run the ticket again.");
                 }
                 // The head is read first: a resolution that failed after pushing has still changed what is on the PR.
                 if (!resolved.ok) {

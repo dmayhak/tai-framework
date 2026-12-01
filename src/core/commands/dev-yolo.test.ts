@@ -169,6 +169,7 @@ describe("runYolo (TAI-634)", () => {
         assert.match(s.handoffs[0]!, /has 2 commits \(abc1234, def5678\) that are not on the PR after the conflict resolution/);
         assert.match(s.handoffs[0]!, /git push was refused/);
     });
+
     it("carries on when the fix run left nothing unpushed (TAI-799)", async () => {
         const s = script({ reviews: [{ findings: findingsOf(finding("nitpick")), decision: "approve", head: "a" }], heads: ["a"] });
         const out = await runYolo(task, deps(s, { unpushed: async () => [], afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
