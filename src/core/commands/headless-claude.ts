@@ -261,6 +261,11 @@ export function stopRunsOnInterrupt(): void {
     }
 }
 
+/** What a run stopped by its timeout says: the timeout in minutes to one decimal, as configured. */
+export function stoppedSummary(timeoutMs: number): string {
+    return `the run was stopped after ${Number((timeoutMs / 60000).toFixed(1))} minutes`;
+}
+
 /** `text` with the values of credential-looking environment variables and bearer tokens masked, since it is posted to a ticket. */
 export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {
     let out = text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 ***");
@@ -300,7 +305,7 @@ export function runHeadlessClaude(prompt: string, options: HeadlessRunOptions): 
         let exitTimer: NodeJS.Timeout | undefined;
         const notFinished = (what: string): HeadlessRunResult => ({ ok: false, summary: `${what}. Last output:\n${lastLines()}`, what, output: lastLines(OUTPUT_LINES) });
         const finishedOk = (): HeadlessRunResult => ({ ok: true, summary: lastLines(), output: lastLines(OUTPUT_LINES) });
-        const stopped = (): HeadlessRunResult => notFinished(`the run was stopped after ${Number((options.timeoutMs / 60000).toFixed(1))} minutes`);
+        const stopped = (): HeadlessRunResult => notFinished(stoppedSummary(options.timeoutMs));
         const killGroup = (signal: NodeJS.Signals): void => {
             if (settled) return; // the group is gone and its id may belong to something else by now
             try {
