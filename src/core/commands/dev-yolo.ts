@@ -39,6 +39,11 @@ export interface YoloDeps {
     readonly review: (task: DevTask, prUrl: string, round: number) => Promise<{ readonly ok: true; readonly review: ReviewRound } | { readonly ok: false; readonly reason: string }>;
     /** The building run decides each finding and posts one line per finding: a fix while a review round is left, otherwise a new ticket or a reason (TAI-739). */
     readonly fix: (task: DevTask, prUrl: string, findings: readonly ReviewFinding[], round: number) => Promise<{ readonly ok: boolean; readonly summary: string }>;
+    /**
+     * TAI-799: the commits a fix run made on the PR's branch that the git host does not have. A fix run that cannot push (a refused
+     * command) can still end "ok", so the run asks the checkout instead of taking its word. Without it nothing is checked.
+     */
+    readonly unpushed?: (task: DevTask, prUrl: string) => Promise<readonly string[]>;
     /** The PR's head commit now. */
     readonly head: (task: DevTask, prUrl: string) => Promise<string>;
     readonly handoff: (key: string, body: string) => Promise<void>;
@@ -97,6 +102,12 @@ export function ownDecisionCount(activity: readonly PullRequestActivity[], revie
     return n;
 }
 
+/** TAI-799: the stop line for commits a run left on the PR's branch that the host lacks; `after` names the run ("the fix run", "the conflict resolution"). */
+function unpushedStop(left: readonly string[], after: string): string {
+    const plural = left.length !== 1;
+    return `the checkout has ${left.length} commit${plural ? "s" : ""} (${left.slice(0, 5).join(", ")}) that ${plural ? "are" : "is"} not on the PR after ${after}, so the push did not happen (a refused command is the usual cause).`;
+}
+
 export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOutcome> {
     const key = task.issue.key;
     const say = async (done: string, stoppedAt: string, next: string): Promise<DevTaskOutcome> => {
@@ -150,6 +161,16 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 const before = reviewed.review.head;
                 const fixed = await deps.fix(task, prUrl, open, round);
                 if (!fixed.ok) return await say(`The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`, fixed.summary, "read the PR comments and finish the decisions by hand.");
+                // TAI-799: a commit that never reached the PR is not a decision: the review would approve the old head and the fix would be lost.
+                const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
+                if (left.length > 0) {
+                    const lastWords = fixed.summary.trim() ? ` The fix run's last words: ${fixed.summary.trim().slice(0, 400)}` : "";
+                    return await say(
+                        `The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`,
+                        `${unpushedStop(left, "the fix run")}${lastWords}`,
+                        "push the branch by hand (the commits are in the run's checkout), or read the PR comments and finish the decisions by hand.",
+                    );
+                }
                 // A push makes the approval stale, so only a fix that moved the head needs a fresh review.
                 if ((await deps.head(task, prUrl)) !== before) {
                     if (round === deps.rounds) {
@@ -169,6 +190,12 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 const resolved = await deps.resolveConflict(task, prUrl);
                 const moved = (await deps.head(task, prUrl)) !== before;
                 const next = "read the conflicting files named above, resolve them and run the ticket again.";
+                // TAI-799: a resolution that was committed but not pushed leaves the merge gate looking at the old, conflicted head.
+                const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
+                if (left.length > 0) {
+                    const lastWords = resolved.summary.trim() ? ` The resolution run's last words: ${resolved.summary.trim().slice(0, 400)}` : "";
+                    return await say(where, `${unpushedStop(left, "the conflict resolution")}${lastWords}`, "push the branch by hand (the commits are in the run's checkout), then run the ticket again.");
+                }
                 // The head is read first: a resolution that failed after pushing has still changed what is on the PR.
                 if (!resolved.ok) {
                     return await say(where, `the PR conflicts with the default branch and the conflict could not be resolved${moved ? " (a commit was pushed before it stopped, so review the newest commit)" : ""}: ${resolved.summary}`, next);

@@ -159,7 +159,7 @@ export function buildFixPrompt(input: { readonly key: string; readonly repo: str
             : "2. Check each finding against the code first; a reviewer's claim can be wrong. This is the last review round: a commit pushed now gets no fresh review, so change no code and push nothing (a push would stop the ticket for a person, with no review of it). Decide each finding one of two ways: make a new ticket (for work worth doing), or comment why not (a reason a person can read, such as the claim being wrong).",
         `3. Make a new ticket with \`${cli} issue create-small ...\` or \`${cli} issue create ...\` as the persona instructions describe, and link it to ${key}.`,
         canFix
-            ? `4. If you changed code: commit, push, and record the check with \`${cli} git-pr check ${repo} ${prId}\`.`
+            ? `4. If you changed code: commit, push with exactly \`git push origin ${branch}\` (no other form of push is allowed here, and a bare \`git push\` is refused), and record the check with \`${cli} git-pr check ${repo} ${prId}\`. If the push is refused, say the exact command and the refusal in your Handoff: comment and end; do not post the decision comment as if the fix had landed.`
             : "4. Nothing is committed or pushed in this round.",
         `5. Post ONE comment on the PR with \`${cli} git-pr comment ${repo} ${prId} "..."\` with one line per finding: its title, your decision, and the fix commit, the new ticket key, or the reason.`,
         "",
@@ -182,7 +182,7 @@ export function buildConflictPrompt(input: { readonly key: string; readonly repo
         `1. Run \`${cli} work ${key}\` and act as the persona it names. Check out ${branch} and make sure it matches the remote.`,
         `2. Run \`git fetch origin\`, then \`git merge origin/${base}\`. A merge commit, never a rebase, so nothing is rewritten.`,
         "3. Resolve each conflicted file only when the resolution is mechanical: both sides are kept as they are (for example two new entries at the top of a list, or two new tests next to each other), and any number that must stay unique or in order is renumbered. If a conflict is in the logic of the same lines on both sides, or you are not sure the result keeps what both changes do, run `git merge --abort`, post a Handoff: comment on the ticket naming the conflicting files and why, push nothing, and end.",
-        `4. Run the project's checks until they pass, commit the merge, push it, and record the check on the new commit with \`${cli} git-pr check ${repo} ${prId}\` (the merge gate needs it).`,
+        `4. Run the project's checks until they pass, commit the merge, push it with exactly \`git push origin ${branch}\` (no other form of push is allowed here), and record the check on the new commit with \`${cli} git-pr check ${repo} ${prId}\` (the merge gate needs it).`,
         `5. Post ONE comment on the PR with \`${cli} git-pr comment ${repo} ${prId} "..."\`, starting with the line \`Conflict resolution:\`, then one line per conflicted file saying how you resolved it. A reviewer reads this to check the resolution.`,
         "",
         "Stop after step 5. Do not approve, merge or close anything, never force a push, and change nothing outside the conflicted files except a number the conflict forces you to renumber (a CHANGELOG revision named in another file, for example).",

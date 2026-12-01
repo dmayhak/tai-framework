@@ -139,6 +139,43 @@ describe("runYolo (TAI-634)", () => {
         assert.deepEqual(s.log, ["build", "review 1", "fix 1 (1)"]);
     });
 
+    it("stops as waiting for a person when the fix run left commits that are not on the PR (TAI-799)", async () => {
+        const s = script({ reviews: [{ findings: findingsOf(finding("nitpick")), decision: "approve", head: "a" }], heads: ["a"] });
+        const out = await runYolo(
+            task,
+            deps(s, {
+                fix: async () => ({ ok: true, summary: "git push was refused for lack of approval" }),
+                unpushed: async () => ["69b17a7"],
+                afterApproved: async () => (s.log.push("merged"), { state: "handed-on", note: "ok" }),
+            }),
+        );
+        assert.equal(out.state, "waiting");
+        assert.ok(!s.log.includes("merged"), "nothing is merged over a fix that did not land");
+        assert.match(s.handoffs[0]!, /has 1 commit \(69b17a7\) that is not on the PR after the fix run/);
+        assert.match(s.handoffs[0]!, /git push was refused for lack of approval/);
+    });
+
+    it("stops the same way when a conflict resolution left commits that are not on the PR (TAI-799)", async () => {
+        const s = script({ reviews: [{ findings: findingsOf(), decision: "approve", head: "a" }], heads: ["a", "a", "a"] });
+        const out = await runYolo(
+            task,
+            deps(s, {
+                afterApproved: async () => ({ state: "conflict", reason: "not mergeable" }),
+                resolveConflict: async () => ({ ok: true, summary: "git push was refused" }),
+                unpushed: async () => ["abc1234", "def5678"],
+            }),
+        );
+        assert.equal(out.state, "waiting");
+        assert.match(s.handoffs[0]!, /has 2 commits \(abc1234, def5678\) that are not on the PR after the conflict resolution/);
+        assert.match(s.handoffs[0]!, /git push was refused/);
+    });
+
+    it("carries on when the fix run left nothing unpushed (TAI-799)", async () => {
+        const s = script({ reviews: [{ findings: findingsOf(finding("nitpick")), decision: "approve", head: "a" }], heads: ["a"] });
+        const out = await runYolo(task, deps(s, { unpushed: async () => [], afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
+        assert.equal(out.state, "handed-on");
+    });
+
     it("stops on a finding above Suggestion, naming it, without deciding anything", async () => {
         const s = script({ reviews: [{ findings: findingsOf(finding("critical", "Race in the lock"), finding("suggestion")), decision: "approve", head: "a" }] });
         const out = await runYolo(task, deps(s));
@@ -353,6 +390,34 @@ describe("DEV-YOLO prompts", () => {
         assert.doesNotMatch(buildReviewerPrompt(base), /acceptance criteria/);
     });
     const fixInput = { key: "TAI-9", repo: "o/r", prId: "7", branch: "TAI-8-x", cli: "tai", findings: [{ severity: "nitpick", title: "Rename it", file: "a.ts", issue: "bad name" }] };
+    it("the prompts name the one push form the run may use and say what to do when it is refused (TAI-799)", () => {
+        const p = buildFixPrompt({ ...fixInput, roundsLeft: 2 });
+        assert.match(p, /a bare `git push` is refused/);
+        assert.match(p, /If the push is refused, say the exact command and the refusal in your Handoff: comment/);
+        assert.match(buildConflictPrompt({ key: "TAI-9", repo: "o/r", prId: "7", branch: "TAI-8-x", base: "main", cli: "tai" }), /push it with exactly `git push origin TAI-8-x`/);
+    });
+    it("unpushedCommits lists the local commits origin lacks, and nothing for a clean or unknown branch (TAI-799)", async () => {
+        const { execFileSync } = await import("node:child_process");
+        const { mkdtempSync, writeFileSync } = await import("node:fs");
+        const os = await import("node:os");
+        const path = await import("node:path");
+        const { unpushedCommits } = await import("./dev-tasks-git.js");
+        const root = mkdtempSync(path.join(os.tmpdir(), "tai-unpushed-"));
+        const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, stdio: "pipe" });
+        git(root, "init", "-q", "--bare", "remote.git");
+        git(root, "clone", "-q", "remote.git", "work");
+        const work = path.join(root, "work");
+        git(work, "checkout", "-q", "-b", "feat");
+        writeFileSync(path.join(work, "a"), "1");
+        git(work, "add", "a");
+        git(work, "commit", "-q", "-m", "one");
+        git(work, "push", "-q", "origin", "feat");
+        assert.deepEqual(await unpushedCommits(work, "feat"), []);
+        writeFileSync(path.join(work, "a"), "2");
+        git(work, "commit", "-q", "-am", "two");
+        assert.equal((await unpushedCommits(work, "feat")).length, 1);
+        assert.deepEqual(await unpushedCommits(work, "no-such-branch"), []);
+    });
     it("the fix prompt lists the findings as data and asks for one line per finding on the PR", () => {
         const p = buildFixPrompt({ ...fixInput, roundsLeft: 2 });
         assert.match(p, /"title": "Rename it"/);
@@ -367,7 +432,7 @@ describe("DEV-YOLO prompts", () => {
         assert.match(p, /Comment why not only with a reason a person can read/);
         assert.match(p, /2 review rounds are left/);
         assert.match(buildFixPrompt({ ...fixInput, roundsLeft: 1 }), /1 review round is left/);
-        assert.match(p, /If you changed code: commit, push, and record the check/);
+        assert.match(p, /If you changed code: commit, push with exactly `git push origin TAI-8-x`.*and record the check/);
     });
     it("in the last round the fix prompt forbids changing code or pushing, and offers a ticket or a reason only (TAI-739)", () => {
         const p = buildFixPrompt({ ...fixInput, roundsLeft: 0 });
