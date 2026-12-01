@@ -13,7 +13,7 @@ import { DirtyTreeError, PrepareStopError, checkoutPosition, cutOffBranch, resum
 import { pausedAwareHandoff, pausedHandoff, UsageLimitLatch, wasPausedOnLimit, type UsageLimit } from "./usage-limit.js";
 import { findDevTasks, findOpenPullRequest, listOpenPullRequests, renderDevTasksReport, titleNamesKey, workDevTasks, type DevTask, type DevTaskOutcome, type DevTaskResult, type FoundDevTasks, type RunDevTasksDeps } from "./do-dev-tasks.js";
 import { onlyRefusal, parseDevTasksArgs, resolveYolo, storyNotInProgress, summarizeWorked } from "./do-dev-tasks.js";
-import { buildDevPrompt, cliCommand, devRunTimeoutMs, redactSecrets, runHeadlessClaude, stopActiveRuns, stopActiveRunsHard } from "./headless-claude.js";
+import { buildDevPrompt, cliCommand, devRunTimeoutMs, redactSecrets, runHeadlessClaude, stoppedSummary, stopActiveRuns, stopActiveRunsHard } from "./headless-claude.js";
 
 const ME: HumanRef = { id: toHumanId("a@b.c"), displayName: "A", email: "a@b.c" };
 const OTHER: HumanRef = { id: toHumanId("x@y.z"), displayName: "X", email: "x@y.z" };
@@ -797,11 +797,12 @@ describe("one listing per look, a dirty tree, and the process layer (TAI-633, PR
         const stuck = await fakeClaude("sleep 30");
         try {
             const r = await runHeadlessClaude("p", { cwd: tmpdir(), bin: stuck.bin, timeoutMs: 300, killGraceMs: 100 });
-            assert.match(r.summary, /stopped after 0 minutes|stopped after 0\.\d? ?minutes/);
+            assert.match(r.summary, /^the run was stopped after 0 minutes\./);
         } finally {
             await stuck.cleanup();
         }
-        assert.match(`${Number((90_000 / 60000).toFixed(1))}`, /^1\.5$/);
+        assert.equal(stoppedSummary(90_000), "the run was stopped after 1.5 minutes");
+        assert.equal(stoppedSummary(150_000), "the run was stopped after 2.5 minutes");
     });
 
     it("redactSecrets masks bearer tokens and credential-looking environment values", () => {
