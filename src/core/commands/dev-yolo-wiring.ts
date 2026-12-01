@@ -17,7 +17,7 @@ import { findOpenPullRequest, listOpenPullRequests, titleNamesKey, type DevTask,
 import { runYolo, reviewDecisionOnHead, ownDecisionCount, type YoloDeps } from "./dev-yolo.js";
 import { yoloStopReasons } from "./yolo-checks.js";
 import { finishApproved } from "./dev-yolo-finish.js";
-import { checkoutPosition, resumeBranchFor } from "./dev-tasks-git.js";
+import { checkoutPosition, resumeBranchFor, unpushedCommits } from "./dev-tasks-git.js";
 import { buildStageAfterLimit, pausedAwareHandoff, wasPausedOnLimit, type UsageLimitLatch } from "./usage-limit.js";
 
 export interface YoloWiring {
@@ -187,6 +187,7 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
             const slim = findings.map((f) => ({ severity: f.severity, title: f.title, file: f.file, ...(f.line !== undefined ? { line: f.line } : {}), issue: f.issue }));
             return run("fix run")(buildFixPrompt({ key: task.issue.key, repo: pr.repo, prId: String(pr.id), branch: pr.sourceBranch, cli: w.cli, roundsLeft: w.rounds - round, findings: slim }), { cwd: w.cwd, timeoutMs: w.timeoutMs });
         },
+        unpushed: async (task) => unpushedCommits(w.cwd, (await pullRequest(task)).sourceBranch),
         head: async (task) => liveHead(await pullRequest(task)),
         handoff,
         ...(w.finish && !w.afterApproved

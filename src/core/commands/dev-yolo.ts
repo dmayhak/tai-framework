@@ -39,6 +39,11 @@ export interface YoloDeps {
     readonly review: (task: DevTask, prUrl: string, round: number) => Promise<{ readonly ok: true; readonly review: ReviewRound } | { readonly ok: false; readonly reason: string }>;
     /** The building run decides each finding and posts one line per finding: a fix while a review round is left, otherwise a new ticket or a reason (TAI-739). */
     readonly fix: (task: DevTask, prUrl: string, findings: readonly ReviewFinding[], round: number) => Promise<{ readonly ok: boolean; readonly summary: string }>;
+    /**
+     * TAI-799: the commits a fix run made on the PR's branch that the git host does not have. A fix run that cannot push (a refused
+     * command) can still end "ok", so the run asks the checkout instead of taking its word. Without it nothing is checked.
+     */
+    readonly unpushed?: (task: DevTask, prUrl: string) => Promise<readonly string[]>;
     /** The PR's head commit now. */
     readonly head: (task: DevTask, prUrl: string) => Promise<string>;
     readonly handoff: (key: string, body: string) => Promise<void>;
@@ -150,6 +155,17 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 const before = reviewed.review.head;
                 const fixed = await deps.fix(task, prUrl, open, round);
                 if (!fixed.ok) return await say(`The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`, fixed.summary, "read the PR comments and finish the decisions by hand.");
+                // TAI-799: a commit that never reached the PR is not a decision: the review would approve the old head and the fix would be lost.
+                const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
+                if (left.length > 0) {
+                    const shown = left.slice(0, 5).join(", ");
+                    const lastWords = fixed.summary.trim() ? ` The fix run's last words: ${fixed.summary.trim().slice(0, 400)}` : "";
+                    return await say(
+                        `The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`,
+                        `the fix run committed ${left.length} commit${left.length === 1 ? "" : "s"} (${shown}) that are not on the PR, so the push did not happen (a refused command is the usual cause).${lastWords}`,
+                        "push the branch by hand (the commits are in the run's checkout), or read the PR comments and finish the decisions by hand.",
+                    );
+                }
                 // A push makes the approval stale, so only a fix that moved the head needs a fresh review.
                 if ((await deps.head(task, prUrl)) !== before) {
                     if (round === deps.rounds) {

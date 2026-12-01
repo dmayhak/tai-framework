@@ -126,3 +126,18 @@ export async function branchHasCommitsBeyond(cwd: string, branch: string, commit
         return null;
     }
 }
+
+/**
+ * TAI-799: the short hashes of the commits on the local `branch` that `origin` does not have, oldest last as git prints them.
+ * Empty when everything is pushed, when the branch does not exist here, or when git cannot say: a failed read must not stop a run.
+ */
+export async function unpushedCommits(cwd: string, branch: string): Promise<string[]> {
+    try {
+        await execFileAsync("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { cwd });
+        await execFileAsync("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`], { cwd });
+        const out = (await execFileAsync("git", ["rev-list", "--abbrev-commit", `refs/remotes/origin/${branch}..refs/heads/${branch}`], { cwd })).stdout;
+        return out.split("\n").map((l) => l.trim()).filter(Boolean);
+    } catch {
+        return [];
+    }
+}
