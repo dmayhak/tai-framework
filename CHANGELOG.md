@@ -6,7 +6,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 **TAI-796 (Dev TAI-799): a refused push in a fix round stops the ticket.** Found in the first unattended run as bot accounts (TAI-661, PR 63): the fix run's `git push` was refused, the run said so in a hand-off and ended `ok`, the reviewer approved the old head, and the PR merged without the fix.
 
-* `runYolo` takes an optional `unpushed` dependency and asks it after every fix run. Commits on the PR's branch that the host lacks stop the ticket as waiting for a person, naming the commits and the fix run's last words, before any merge. `dev-tasks-git.ts` has `unpushedCommits` (local branch against `origin/<branch>`; empty when git cannot say, so a failed read never stops a run).
+* `runYolo` takes an optional `unpushed` dependency and asks it after every fix run. Commits on the PR's branch that the host lacks stop the ticket as waiting for a person, naming the commits and the fix run's last words, before any merge. The same check follows a conflict resolution run, whose refused push would otherwise leave the merge gate on the old conflicted head. `dev-tasks-git.ts` has `unpushedCommits` (local branch against `origin/<branch>`; empty when git cannot say, so a failed read never stops a run).
 * The fix and conflict prompts name the one allowed push form, `git push origin <branch>` (a bare `git push` matches no allow rule), and tell the run to quote a refused command in its `Handoff:` and not post the decision comment as if the fix had landed. The allow rules are unchanged: a bare `git push` is not safe on the default branch.
 * Not changed: the record of the refused command is the fix run's last output in the hand-off; the run still keeps no log of the agent's own output.
 

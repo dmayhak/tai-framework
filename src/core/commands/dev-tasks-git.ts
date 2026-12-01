@@ -128,7 +128,7 @@ export async function branchHasCommitsBeyond(cwd: string, branch: string, commit
 }
 
 /**
- * TAI-799: the short hashes of the commits on the local `branch` that `origin` does not have, oldest last as git prints them.
+ * TAI-799: the short hashes of the commits on the local `branch` that `origin` does not have, newest first as git prints them. Every such commit, including any that predate the run, so a caller words it as "the checkout has", not "the run made".
  * Empty when everything is pushed, when the branch does not exist here, or when git cannot say: a failed read must not stop a run.
  */
 export async function unpushedCommits(cwd: string, branch: string): Promise<string[]> {

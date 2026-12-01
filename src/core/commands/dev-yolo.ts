@@ -162,7 +162,7 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                     const lastWords = fixed.summary.trim() ? ` The fix run's last words: ${fixed.summary.trim().slice(0, 400)}` : "";
                     return await say(
                         `The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`,
-                        `the fix run committed ${left.length} commit${left.length === 1 ? "" : "s"} (${shown}) that are not on the PR, so the push did not happen (a refused command is the usual cause).${lastWords}`,
+                        `the checkout has ${left.length} commit${left.length === 1 ? "" : "s"} (${shown}) that ${left.length === 1 ? "is" : "are"} not on the PR after the fix run, so the push did not happen (a refused command is the usual cause).${lastWords}`,
                         "push the branch by hand (the commits are in the run's checkout), or read the PR comments and finish the decisions by hand.",
                     );
                 }
@@ -185,6 +185,12 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 const resolved = await deps.resolveConflict(task, prUrl);
                 const moved = (await deps.head(task, prUrl)) !== before;
                 const next = "read the conflicting files named above, resolve them and run the ticket again.";
+                // TAI-799: a resolution that was committed but not pushed leaves the merge gate looking at the old, conflicted head.
+                const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
+                if (left.length > 0) {
+                    const lastWords = resolved.summary.trim() ? ` The resolution run's last words: ${resolved.summary.trim().slice(0, 400)}` : "";
+                    return await say(where, `the checkout has ${left.length} commit${left.length === 1 ? "" : "s"} (${left.slice(0, 5).join(", ")}) that ${left.length === 1 ? "is" : "are"} not on the PR after the conflict resolution, so the push did not happen (a refused command is the usual cause).${lastWords}`, "push the branch by hand (the commits are in the run's checkout), then run the ticket again.");
+                }
                 // The head is read first: a resolution that failed after pushing has still changed what is on the PR.
                 if (!resolved.ok) {
                     return await say(where, `the PR conflicts with the default branch and the conflict could not be resolved${moved ? " (a commit was pushed before it stopped, so review the newest commit)" : ""}: ${resolved.summary}`, next);

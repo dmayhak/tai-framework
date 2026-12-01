@@ -151,10 +151,24 @@ describe("runYolo (TAI-634)", () => {
         );
         assert.equal(out.state, "waiting");
         assert.ok(!s.log.includes("merged"), "nothing is merged over a fix that did not land");
-        assert.match(s.handoffs[0]!, /committed 1 commit \(69b17a7\) that are not on the PR/);
+        assert.match(s.handoffs[0]!, /has 1 commit \(69b17a7\) that is not on the PR after the fix run/);
         assert.match(s.handoffs[0]!, /git push was refused for lack of approval/);
     });
 
+    it("stops the same way when a conflict resolution left commits that are not on the PR (TAI-799)", async () => {
+        const s = script({ reviews: [{ findings: findingsOf(), decision: "approve", head: "a" }], heads: ["a", "a", "a"] });
+        const out = await runYolo(
+            task,
+            deps(s, {
+                afterApproved: async () => ({ state: "conflict", reason: "not mergeable" }),
+                resolveConflict: async () => ({ ok: true, summary: "git push was refused" }),
+                unpushed: async () => ["abc1234", "def5678"],
+            }),
+        );
+        assert.equal(out.state, "waiting");
+        assert.match(s.handoffs[0]!, /has 2 commits \(abc1234, def5678\) that are not on the PR after the conflict resolution/);
+        assert.match(s.handoffs[0]!, /git push was refused/);
+    });
     it("carries on when the fix run left nothing unpushed (TAI-799)", async () => {
         const s = script({ reviews: [{ findings: findingsOf(finding("nitpick")), decision: "approve", head: "a" }], heads: ["a"] });
         const out = await runYolo(task, deps(s, { unpushed: async () => [], afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
