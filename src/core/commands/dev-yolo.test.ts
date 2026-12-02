@@ -8,9 +8,8 @@ import { runDevTask, type DevTask, type RunDevTasksDeps } from "./do-dev-tasks.j
 import { mkdtemp, rm, writeFile, chmod } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import os, { tmpdir } from "node:os";
 import { unpushedCommits } from "./dev-tasks-git.js";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildConflictPrompt, buildFixPrompt, buildReviewerPrompt, buildDevPrompt, buildVerifyPrompt, runEnv, runHeadlessClaude } from "./headless-claude.js";
 
@@ -181,10 +180,10 @@ describe("runYolo (TAI-634)", () => {
     });
 
     it("a stray commit that predates the fix run does not stop the ticket; one the run made does (TAI-800)", async () => {
-        const run = async (after: string[]) => {
+        const run = async (left: string[]) => {
             const s = script({ reviews: [{ findings: findingsOf(finding("nitpick")), decision: "approve", head: "a" }], heads: ["a"] });
             let calls = 0;
-            const out = await runYolo(task, deps(s, { unpushed: async () => (calls++ === 0 ? ["stray01"] : after), afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
+            const out = await runYolo(task, deps(s, { unpushed: async () => (calls++ === 0 ? ["stray01"] : left), afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
             return { out, s };
         };
         assert.equal((await run(["stray01"])).out.state, "handed-on");
@@ -194,7 +193,7 @@ describe("runYolo (TAI-634)", () => {
     });
 
     it("the same snapshot applies to a conflict resolution (TAI-800)", async () => {
-        const run = async (after: string[]) => {
+        const run = async (left: string[]) => {
             const s = script({ reviews: [{ findings: findingsOf(), decision: "approve", head: "a" }, { findings: findingsOf(), decision: "approve", head: "b" }], heads: ["a", "b", "b"] });
             let calls = 0;
             let conflicts = 0;
@@ -203,7 +202,7 @@ describe("runYolo (TAI-634)", () => {
                 deps(s, {
                     afterApproved: async () => (conflicts++ === 0 ? { state: "conflict", reason: "not mergeable" } : { state: "handed-on", note: "ok" }),
                     resolveConflict: async () => ({ ok: true, summary: "" }),
-                    unpushed: async () => (calls++ === 0 ? ["stray01"] : after),
+                    unpushed: async () => (calls++ === 0 ? ["stray01"] : left),
                 }),
             );
             return { out, s };
