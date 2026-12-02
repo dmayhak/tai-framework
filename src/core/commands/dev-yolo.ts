@@ -175,10 +175,12 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
             const open = findings.findings.filter((f) => f.severity === "suggestion" || f.severity === "nitpick");
             if (open.length > 0) {
                 const before = reviewed.review.head;
+                // TAI-800: what the checkout already held unpushed, so only the run's own commits count.
+                const had = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
                 const fixed = await deps.fix(task, prUrl, open, round);
                 if (!fixed.ok) return await say(`The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`, fixed.summary, "read the PR comments and finish the decisions by hand.");
                 // TAI-799: a commit that never reached the PR is not a decision: the review would approve the old head and the fix would be lost.
-                const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
+                const left = deps.unpushed ? (await deps.unpushed(task, prUrl)).filter((c) => !had.includes(c)) : [];
                 if (left.length > 0) {
                     const lastWords = fixed.summary.trim() ? ` The fix run's last words: ${fixed.summary.trim().slice(0, 400)}` : "";
                     return await say(
@@ -203,11 +205,12 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 // The resolution is a push, so it needs its own fresh review; with no round left for one, a person takes it from here. The fix prompt (`buildFixPrompt`) has the same rule for a fix push.
                 if (round === deps.rounds) return await say(where, `${stopped}. No review round is left for a resolution.`, "resolve the conflict and review the newest commit by hand.");
                 const before = await deps.head(task, prUrl);
+                const had = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
                 const resolved = await deps.resolveConflict(task, prUrl);
                 const moved = (await deps.head(task, prUrl)) !== before;
                 const next = "read the conflicting files named above, resolve them and run the ticket again.";
                 // TAI-799: a resolution that was committed but not pushed leaves the merge gate looking at the old, conflicted head.
-                const left = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
+                const left = deps.unpushed ? (await deps.unpushed(task, prUrl)).filter((c) => !had.includes(c)) : [];
                 if (left.length > 0) {
                     const lastWords = resolved.summary.trim() ? ` The resolution run's last words: ${resolved.summary.trim().slice(0, 400)}` : "";
                     return await say(where, `${unpushedStop(left, "the conflict resolution")}${lastWords}`, "push the branch by hand (the commits are in the run's checkout), then run the ticket again.");

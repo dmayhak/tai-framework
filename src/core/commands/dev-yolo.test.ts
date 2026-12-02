@@ -6,11 +6,21 @@ import type { ReviewFinding, ReviewFindings } from "../git/review-findings.js";
 import { runYolo, reviewDecisionOnHead, ownDecisionCount, yoloHandoff, type ReviewDecision, type YoloDeps } from "./dev-yolo.js";
 import { runDevTask, type DevTask, type RunDevTasksDeps } from "./do-dev-tasks.js";
 import { mkdtemp, rm, writeFile, chmod } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import { unpushedCommits } from "./dev-tasks-git.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildConflictPrompt, buildFixPrompt, buildReviewerPrompt, buildDevPrompt, buildVerifyPrompt, runEnv, runHeadlessClaude } from "./headless-claude.js";
 
 const task = { issue: { key: "TAI-9" }, parent: { key: "TAI-8" } } as unknown as DevTask;
+
+/** An `unpushed` dependency that holds nothing before the run and `left` after it. */
+const after = (left: string[]) => {
+    let calls = 0;
+    return async () => (calls++ === 0 ? [] : left);
+};
 
 const finding = (severity: ReviewFinding["severity"], title = "t"): ReviewFinding => ({ severity, category: "Logic", title, file: "a.ts", issue: "i" });
 const findingsOf = (...fs: ReviewFinding[]): ReviewFindings => ({ findings: fs, leaning: "approve" }) as unknown as ReviewFindings;
@@ -145,7 +155,7 @@ describe("runYolo (TAI-634)", () => {
             task,
             deps(s, {
                 fix: async () => ({ ok: true, summary: "git push was refused for lack of approval" }),
-                unpushed: async () => ["69b17a7"],
+                unpushed: after(["69b17a7"]),
                 afterApproved: async () => (s.log.push("merged"), { state: "handed-on", note: "ok" }),
             }),
         );
@@ -162,12 +172,45 @@ describe("runYolo (TAI-634)", () => {
             deps(s, {
                 afterApproved: async () => ({ state: "conflict", reason: "not mergeable" }),
                 resolveConflict: async () => ({ ok: true, summary: "git push was refused" }),
-                unpushed: async () => ["abc1234", "def5678"],
+                unpushed: after(["abc1234", "def5678"]),
             }),
         );
         assert.equal(out.state, "waiting");
         assert.match(s.handoffs[0]!, /has 2 commits \(abc1234, def5678\) that are not on the PR after the conflict resolution/);
         assert.match(s.handoffs[0]!, /git push was refused/);
+    });
+
+    it("a stray commit that predates the fix run does not stop the ticket; one the run made does (TAI-800)", async () => {
+        const run = async (after: string[]) => {
+            const s = script({ reviews: [{ findings: findingsOf(finding("nitpick")), decision: "approve", head: "a" }], heads: ["a"] });
+            let calls = 0;
+            const out = await runYolo(task, deps(s, { unpushed: async () => (calls++ === 0 ? ["stray01"] : after), afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
+            return { out, s };
+        };
+        assert.equal((await run(["stray01"])).out.state, "handed-on");
+        const stopped = await run(["new0002", "stray01"]);
+        assert.equal(stopped.out.state, "waiting");
+        assert.match(stopped.s.handoffs[0]!, /has 1 commit \(new0002\) that is not on the PR/);
+    });
+
+    it("the same snapshot applies to a conflict resolution (TAI-800)", async () => {
+        const run = async (after: string[]) => {
+            const s = script({ reviews: [{ findings: findingsOf(), decision: "approve", head: "a" }, { findings: findingsOf(), decision: "approve", head: "b" }], heads: ["a", "b", "b"] });
+            let calls = 0;
+            let conflicts = 0;
+            const out = await runYolo(
+                task,
+                deps(s, {
+                    afterApproved: async () => (conflicts++ === 0 ? { state: "conflict", reason: "not mergeable" } : { state: "handed-on", note: "ok" }),
+                    resolveConflict: async () => ({ ok: true, summary: "" }),
+                    unpushed: async () => (calls++ === 0 ? ["stray01"] : after),
+                }),
+            );
+            return { out, s };
+        };
+        assert.equal((await run(["stray01"])).out.state, "handed-on");
+        const stopped = await run(["new0002", "stray01"]);
+        assert.match(stopped.s.handoffs[0]!, /has 1 commit \(new0002\) that is not on the PR after the conflict resolution/);
     });
 
     it("carries on when the fix run left nothing unpushed (TAI-799)", async () => {
@@ -397,11 +440,6 @@ describe("DEV-YOLO prompts", () => {
         assert.match(buildConflictPrompt({ key: "TAI-9", repo: "o/r", prId: "7", branch: "TAI-8-x", base: "main", cli: "tai" }), /push it with exactly `git push origin TAI-8-x`/);
     });
     it("unpushedCommits lists the local commits origin lacks, and nothing for a clean or unknown branch (TAI-799)", async () => {
-        const { execFileSync } = await import("node:child_process");
-        const { mkdtempSync, writeFileSync } = await import("node:fs");
-        const os = await import("node:os");
-        const path = await import("node:path");
-        const { unpushedCommits } = await import("./dev-tasks-git.js");
         const root = mkdtempSync(path.join(os.tmpdir(), "tai-unpushed-"));
         const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, stdio: "pipe" });
         git(root, "init", "-q", "--bare", "remote.git");
