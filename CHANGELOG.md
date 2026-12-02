@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 175 (2026-12-02)
+
+**TAI-800 (Dev TAI-801): the unpushed-commit stop counts only the run's own commits.** Follow-up to rev 173 (PR 65 review round 3): `unpushedCommits` lists every local commit origin lacks, so a stray commit already on the PR branch in a reused checkout stopped the ticket even when the run pushed fine.
+
+* `runYolo` reads the unpushed set before each fix run and conflict resolution and again after it; only commits new since the snapshot and still unpushed stop the ticket. `unpushedCommits` is unchanged.
+* The `unpushedCommits` real-git test imports at the top of `dev-yolo.test.ts` like the rest of the file.
+
 ## rev 174 (2026-12-02)
 
 **TAI-802 (Dev TAI-803): a build whose push is refused is named as such.** Found in the second unattended run as bot accounts (TAI-801): the build finished, its checks passed and it committed, then `git push -q origin <branch>` was refused (a flag before `origin` matches neither allow rule, `git push origin *` and `git push -u origin *`), so no PR was opened and the stop read "cause not known". Probably also the cause of the first run's refused push (TAI-796).
