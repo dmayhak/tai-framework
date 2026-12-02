@@ -44,6 +44,11 @@ export interface YoloDeps {
      * command) can still end "ok", so the run asks the checkout instead of taking its word. Without it nothing is checked.
      */
     readonly unpushed?: (task: DevTask, prUrl: string) => Promise<readonly string[]>;
+    /**
+     * TAI-803: for a build run that ended with no PR, the branch the checkout is on and its commits the git host lacks. A finished build
+     * whose push was refused leaves exactly this, so the stop can say so instead of "cause not known". Without it nothing is checked.
+     */
+    readonly unpushedOnCheckout?: () => Promise<{ readonly branch: string; readonly commits: readonly string[] }>;
     /** The PR's head commit now. */
     readonly head: (task: DevTask, prUrl: string) => Promise<string>;
     readonly handoff: (key: string, body: string) => Promise<void>;
@@ -131,7 +136,18 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
         const built = await deps.build(task);
         if (!built.ok) return await sayStop(describeStop(built, "unfinished"));
         const found = await deps.findPullRequest(task);
-        if (!found.prUrl) return await sayStop(describeStop(built, "no-pr"));
+        if (!found.prUrl) {
+            const stop = describeStop(built, "no-pr");
+            const left = deps.unpushedOnCheckout ? await deps.unpushedOnCheckout() : { branch: "", commits: [] };
+            if (left.commits.length === 0) return await sayStop(stop);
+            // The commits are read from the checkout, so they are a fact; the refused push is the usual cause, not a proven one.
+            const n = left.commits.length;
+            return await sayStop({
+                ...stop,
+                cause: `the checkout has ${n} commit${n === 1 ? "" : "s"} (${left.commits.slice(0, 5).join(", ")}) on ${left.branch} that ${n === 1 ? "is" : "are"} not on the git host, so the push did not happen (a refused command is the usual cause).`,
+                next: `push the branch with \`git push origin ${left.branch}\`, open the PR with \`git-pr create\`, and record the check with \`git-pr check\`.`,
+            });
+        }
         const prUrl = found.prUrl;
         if (found.checkRecorded === false) {
             return await say(`The PR is open: ${prUrl}.`, "the PR has no check result.", "run git-pr check on the PR, then run the ticket again.");

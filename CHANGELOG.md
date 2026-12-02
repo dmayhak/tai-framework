@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 174 (2026-12-02)
+
+**TAI-802 (Dev TAI-803): a build whose push is refused is named as such.** Found in the second unattended run as bot accounts (TAI-801): the build finished, its checks passed and it committed, then `git push -q origin <branch>` was refused (a flag before `origin` matches neither allow rule, `git push origin *` and `git push -u origin *`), so no PR was opened and the stop read "cause not known". Probably also the cause of the first run's refused push (TAI-796).
+
+* `buildDevPrompt` step 4 names the one allowed form, `git push origin <branch>` (no flag such as `-q`, no redirect, no `&&`), and tells the run to quote a refused command in its `Handoff:`. The fix and conflict prompts already did (rev 173). The allow rules are unchanged.
+* `runYolo` takes an optional `unpushedOnCheckout` dependency and asks it when a build ends with no open PR. `dev-tasks-git.ts` has `unpushedOnCheckout` (the checkout's branch against its own `origin` ref, or against the default branch when it was never pushed; empty when git cannot say). Commits found stop the ticket with them and the push to run in the `Handoff:`, with the agent's own output kept apart as before.
+
 ## rev 173 (2026-12-01)
 
 **TAI-796 (Dev TAI-799): a refused push in a fix round stops the ticket.** Found in the first unattended run as bot accounts (TAI-661, PR 63): the fix run's `git push` was refused, the run said so in a hand-off and ended `ok`, the reviewer approved the old head, and the PR merged without the fix.

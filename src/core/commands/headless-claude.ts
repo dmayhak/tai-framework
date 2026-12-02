@@ -71,7 +71,7 @@ export function buildDevPrompt(key: string, cli: string, resumeBranch?: string |
         `1. Run \`${cli} issue transition ${key} "In Progress"\` (it may already be). If it is refused, stop and say why.`,
         `2. Run \`${cli} work ${key}\`, read all of it, and act as the persona it names, following that persona's instructions and the project rules in the output.`,
         "3. Build the change on the Story's branch, with its tests. Run the project's checks (typecheck, lint, tests) until they pass.",
-        `4. Commit, push, and open the PR with \`${cli} git-pr create\` as the persona instructions describe, then record the check with \`${cli} git-pr check\`.`,
+        `4. Commit, push with exactly \`git push origin <branch>\` (the branch name, and nothing else: no flag such as -q, no redirect, no \`&&\`; any other form of push is refused here, and a bare \`git push\` is too), and open the PR with \`${cli} git-pr create\` as the persona instructions describe, then record the check with \`${cli} git-pr check\`. If the push is refused, say the exact command and the refusal in your Handoff: comment and end.`,
         `5. Post a hand-off comment on ${key} with \`${cli} issue comment ${key} "Handoff: ..."\`: what you did, what is in the PR, and the next step.`,
         "",
         ...(resumeBranch
