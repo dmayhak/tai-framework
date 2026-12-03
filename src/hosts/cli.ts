@@ -626,7 +626,7 @@ export async function assertRosterAccess(
     if (!gitPrActionNeedsRoster(action)) return;
     if (!isEligibleReviewer(await loadReviewers(), human)) {
         throw new Error(
-            `${email ?? human.displayName ?? String(human.id)} is not on the "PR Reviewers" roster — only listed humans may run git-pr review (rev 52, TAI-159 ADR). ` +
+            `${email ?? human.displayName ?? String(human.id)} is not on the "PR Reviewers" roster — only listed humans may run git-pr ${action} (rev 52, TAI-159 ADR). ` +
                 `Add them to the roster page, or have an already-eligible reviewer perform this review instead.`
         );
     }

@@ -2,7 +2,7 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
-## rev 177 (2026-12-03)
+## rev 177 (2026-12-02)
 
 **TAI-812 (Dev TAI-813): a plain `git-pr comment` no longer needs the PR Reviewers roster.** Found in the third unattended run as bot accounts (TAI-805, PR 69): both fix rounds fixed their findings and pushed, then `git-pr comment` was refused with "bob@mayhak.com is not on the PR Reviewers roster", so the PR carries no record of the decisions. The same refusal is the likely reason PR 63 had none.
 

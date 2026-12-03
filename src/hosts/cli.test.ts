@@ -1415,7 +1415,7 @@ describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
 
     it("an unrostered human is still refused for every other action, with the roster message", async () => {
         for (const action of ACTIONS.filter((a) => a !== "comment")) {
-            await assert.rejects(assertRosterAccess(action, unlisted, "bob@example.com", async () => roster), /bob@example\.com is not on the "PR Reviewers" roster/, action);
+            await assert.rejects(assertRosterAccess(action, unlisted, "bob@example.com", async () => roster), new RegExp(`bob@example\\.com is not on the "PR Reviewers" roster.*git-pr ${action}`), action);
         }
     });
 
