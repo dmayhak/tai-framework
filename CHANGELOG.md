@@ -2,6 +2,12 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 176 (2026-12-02)
+
+**TAI-804 (Dev TAI-805): the stop does not suggest pushing main or master.** Follow-up to rev 174 (PR 66 review nitpick): when a build ended with no PR and the checkout was on the default branch, the Next line printed `git push origin main`, a form the build allow rules deny.
+
+* `runYolo` checks the checkout's branch; on `main` or `master` the Next line says to move the commits onto a new branch and push that, and prints no push of the default branch. Other branches are unchanged.
+
 ## rev 175 (2026-12-02)
 
 **TAI-800 (Dev TAI-801): the unpushed-commit stop counts only the run's own commits.** Follow-up to rev 173 (PR 65 review round 3): `unpushedCommits` lists every local commit origin lacks, so a stray commit already on the PR branch in a reused checkout stopped the ticket even when the run pushed fine.

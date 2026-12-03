@@ -37,6 +37,15 @@ describe("a build that ended with no PR (TAI-803)", () => {
         assert.match(handoffs[0]!, /someone needs to run git push/, "the agent's own output is still kept");
     });
 
+    it("on main or master it says to move the commits to a new branch and never prints a push of the default branch (TAI-804)", async () => {
+        for (const branch of ["main", "master"]) {
+            const handoffs: string[] = [];
+            await runYolo(task, deps(handoffs, { unpushedOnCheckout: async () => ({ branch, commits: ["b6e1292"] }) }));
+            assert.match(handoffs[0]!, /move them onto a new branch/);
+            assert.doesNotMatch(handoffs[0]!, new RegExp(`git push origin ${branch}`));
+        }
+    });
+
     it("keeps the old reason when the checkout has nothing unpushed or the check is not wired", async () => {
         for (const over of [{ unpushedOnCheckout: async () => ({ branch: "b", commits: [] }) }, {}]) {
             const handoffs: string[] = [];
