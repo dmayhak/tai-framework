@@ -146,7 +146,7 @@ import { PersonaScopedGitHost } from "../core/persona/scoped-git-host.js";
 import { createGitHostSession, hasGitHostCredentials, resolveGitHostKind, selfReviewAllowed, type GitHostSession } from "../core/git/host-factory.js";
 import { detectGitRemote } from "../core/commands/discovery.js";
 import { toPullRequestId, toRepoId, type GitHost, type GitMutationResult, type PullRequestComment, type PullRequestRef, type RepoId } from "../core/git/interface.js";
-import { loadPrReviewers, isEligibleReviewer, githubReviewers, reviewersNotRequested } from "../core/git/pr-reviewers.js";
+import { loadPrReviewers, isEligibleReviewer, githubReviewers, reviewersNotRequested, type PrReviewer } from "../core/git/pr-reviewers.js";
 import { refreshLocalDefaultBranch, renderLocalFetchNote } from "../core/git/local-fetch.js";
 import { gatherDiff, gatherMergedDiff, readFileAtRef, readRenderedFindings, readReviewManifest, recordRenderedFindings, renderReviewPrep, writeReviewFiles } from "../core/git/review-prep.js";
 import { renderPersonaTurn } from "../core/persona/turn.js";
@@ -614,6 +614,25 @@ export function gitPrActionNeedsRoster(action: ReviewerHostAction): boolean {
 }
 
 /**
+ * TAI-812: the roster decision for one `git-pr` action, apart from the session so a test can drive it. A plain `comment` returns at
+ * once and never loads the roster; every other action throws unless the acting human is listed on the PR Reviewers page.
+ */
+export async function assertRosterAccess(
+    action: ReviewerHostAction,
+    human: Pick<HumanRef, "id"> & Partial<HumanRef>,
+    email: string | undefined,
+    loadReviewers: () => Promise<readonly PrReviewer[]>
+): Promise<void> {
+    if (!gitPrActionNeedsRoster(action)) return;
+    if (!isEligibleReviewer(await loadReviewers(), human)) {
+        throw new Error(
+            `${email ?? human.displayName ?? String(human.id)} is not on the "PR Reviewers" roster — only listed humans may run git-pr review (rev 52, TAI-159 ADR). ` +
+                `Add them to the roster page, or have an already-eligible reviewer perform this review instead.`
+        );
+    }
+}
+
+/**
  * Resolves who's allowed to run a review action of `git-pr` (rev 52, TAI-159 ADR — see the AskUserQuestion-
  * confirmed decision this implements): authorization is no longer "does this issue's persona
  * hold reviewPullRequest" (there's no CodeReview subtask left to carry that persona context)
@@ -630,16 +649,7 @@ async function resolveReviewerGitHost(
 ): Promise<{ readonly gitHost: GitHost; readonly currentHuman: HumanRef }> {
     const { backend, email } = await gitHostSession(config);
     const currentHuman = await resolveCurrentHuman(backend.gitHost, email);
-    if (!gitPrActionNeedsRoster(action)) return { gitHost: backend.gitHost, currentHuman };
-
-    const reviewers = await loadPrReviewers(config.backend.docStore, { spaceKey: config.spaceKey, projectKey: config.projectKey });
-    if (!isEligibleReviewer(reviewers, currentHuman)) {
-        throw new Error(
-            `${email ?? currentHuman.displayName} is not on the "PR Reviewers" roster — only listed humans may run git-pr review (rev 52, TAI-159 ADR). ` +
-                `Add them to the roster page, or have an already-eligible reviewer perform this review instead.`
-        );
-    }
-
+    await assertRosterAccess(action, currentHuman, email, () => loadPrReviewers(config.backend.docStore, { spaceKey: config.spaceKey, projectKey: config.projectKey }));
     return { gitHost: backend.gitHost, currentHuman };
 }
 

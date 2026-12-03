@@ -56,6 +56,7 @@ import {
     postReviewFindings,
     gitPrActionNeedsRoster,
     type ReviewerHostAction,
+    assertRosterAccess,
 } from "./cli.js";
 import type { IssueFilter, IssueKey, WorkTracker } from "../core/storage/interface.js";
 import type { InitState } from "../core/commands/target-init.js";
@@ -1400,6 +1401,26 @@ describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
         for (const action of ACTIONS.filter((a) => a !== "comment")) {
             assert.equal(gitPrActionNeedsRoster(action), true, action);
         }
+    });
+
+    const unlisted = { id: toHumanId("bob"), displayName: "Bob", email: "bob@example.com" } as HumanRef;
+    const listed = { id: toHumanId("reba"), displayName: "Reba", email: "reba@example.com" } as HumanRef;
+    const roster = [{ ...listed }];
+
+    it("an unrostered human can comment, and the roster is not even loaded", async () => {
+        let loaded = 0;
+        await assertRosterAccess("comment", unlisted, "bob@example.com", async () => (loaded++, roster));
+        assert.equal(loaded, 0);
+    });
+
+    it("an unrostered human is still refused for every other action, with the roster message", async () => {
+        for (const action of ACTIONS.filter((a) => a !== "comment")) {
+            await assert.rejects(assertRosterAccess(action, unlisted, "bob@example.com", async () => roster), /bob@example\.com is not on the "PR Reviewers" roster/, action);
+        }
+    });
+
+    it("a rostered human passes every action", async () => {
+        for (const action of ACTIONS) await assertRosterAccess(action, listed, "reba@example.com", async () => roster);
     });
 
     it("each call site passes the action of the block it sits in, so none can drop or mistype it", async () => {
