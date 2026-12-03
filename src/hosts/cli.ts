@@ -593,6 +593,15 @@ export async function postReviewFindings(deps: ReviewPostingDeps, repoArg: strin
 }
 
 /**
+ * TAI-812: whether a `git-pr` action needs the acting human on the PR Reviewers roster. A plain `comment` does not: it is not a
+ * review, it carries the acting persona's stamp, and an unattended Developer run has to post its decisions on a PR. Everything
+ * else that goes through the roster check (`review`, `comment-findings`, `review-prep` and the rest) still does.
+ */
+export function gitPrActionNeedsRoster(action: string): boolean {
+    return action !== "comment";
+}
+
+/**
  * Resolves who's allowed to run `git-pr review` (rev 52, TAI-159 ADR — see the AskUserQuestion-
  * confirmed decision this implements): authorization is no longer "does this issue's persona
  * hold reviewPullRequest" (there's no CodeReview subtask left to carry that persona context)
@@ -603,10 +612,12 @@ export async function postReviewFindings(deps: ReviewPostingDeps, repoArg: strin
  * authorization gate for this action.
  */
 async function resolveReviewerGitHost(
-    config: ResolvedConfig
+    config: ResolvedConfig,
+    action: string = "review"
 ): Promise<{ readonly gitHost: GitHost; readonly currentHuman: HumanRef }> {
     const { backend, email } = await gitHostSession(config);
     const currentHuman = await resolveCurrentHuman(backend.gitHost, email);
+    if (!gitPrActionNeedsRoster(action)) return { gitHost: backend.gitHost, currentHuman };
 
     const reviewers = await loadPrReviewers(config.backend.docStore, { spaceKey: config.spaceKey, projectKey: config.projectKey });
     if (!isEligibleReviewer(reviewers, currentHuman)) {
@@ -2170,7 +2181,7 @@ async function main(): Promise<void> {
         if (action === "comment") {
             const [repoArg, ...gitArgs] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config);
+            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "comment");
             const repo = toRepoId(repoArg);
 
             const { prIdArg, body } = parseCommentArgs(gitArgs);

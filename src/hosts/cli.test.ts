@@ -54,6 +54,7 @@ import {
     renderUsage,
     postReviewDecision,
     postReviewFindings,
+    gitPrActionNeedsRoster,
 } from "./cli.js";
 import type { IssueFilter, IssueKey, WorkTracker } from "../core/storage/interface.js";
 import type { InitState } from "../core/commands/target-init.js";
@@ -1384,5 +1385,22 @@ describe("git-pr review and comment-findings refuse a PR that is no longer open 
         const { host, writes } = fakeHost("open");
         await postReviewDecision({ gitHost: host, currentHuman: human, config }, "acme/widgets", ["7", "requestChanges"]);
         assert.deepEqual(writes, ["reviewPullRequest"]);
+    });
+});
+
+describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
+    it("a plain comment does not, so a Developer run can post its decisions", () => {
+        assert.equal(gitPrActionNeedsRoster("comment"), false);
+    });
+
+    it("review, comment-findings, review-prep and every other action still do", () => {
+        for (const action of ["review", "comment-findings", "review-prep", "render-findings", "merge", "create", "check", "anything-else"]) {
+            assert.equal(gitPrActionNeedsRoster(action), true, action);
+        }
+    });
+
+    it("the default for resolveReviewerGitHost is the roster check: an action name is needed to skip it", () => {
+        assert.equal(gitPrActionNeedsRoster("review"), true);
+        assert.equal(gitPrActionNeedsRoster(""), true);
     });
 });
