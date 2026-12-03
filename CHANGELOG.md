@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 178 (2026-12-02)
+
+**TAI-820 (Dev TAI-821): Antigravity CLI counts as an AI session.** TAI's skills already worked in Antigravity CLI (`agy`), which reads `~/.gemini/skills`, so the installer is unchanged. `agy` sets `ANTIGRAVITY_AGENT` and `ANTIGRAVITY_CONVERSATION_ID` in the shells it starts, and the AI-session guard (`inAiSession`) did not know them, so a command run from `agy` was treated as a human's.
+
+* `inAiSession` now also returns true for those two variables, with a test for each.
+* Brief §10 and the autonomy-settings paragraph name Antigravity CLI beside Claude Code and Gemini CLI.
+
 ## rev 177 (2026-12-02)
 
 **TAI-812 (Dev TAI-813): a plain `git-pr comment` no longer needs the PR Reviewers roster.** Found in the third unattended run as bot accounts (TAI-805, PR 69): both fix rounds fixed their findings and pushed, then `git-pr comment` was refused with "bob@mayhak.com is not on the PR Reviewers roster", so the PR carries no record of the decisions. The same refusal is the likely reason PR 63 had none.

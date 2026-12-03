@@ -98,10 +98,12 @@ describe("tai-settings", () => {
             await assert.rejects(changeAdmin(make(), "remove", "del@mayhak.com"), /leave the Autonomy admins list empty/);
         }));
 
-    it("detects an AI session from the markers Claude Code and Gemini CLI set", () => {
+    it("detects an AI session from the markers Claude Code, Gemini CLI and Antigravity CLI set", () => {
         assert.equal(inAiSession({}), false);
         assert.equal(inAiSession({ CLAUDECODE: "1" }), true);
         assert.equal(inAiSession({ GEMINI_CLI: "1" }), true);
+        assert.equal(inAiSession({ ANTIGRAVITY_AGENT: "1" }), true);
+        assert.equal(inAiSession({ ANTIGRAVITY_CONVERSATION_ID: "abc" }), true);
     });
 });
 

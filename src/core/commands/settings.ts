@@ -28,16 +28,16 @@ export interface SettingsContext {
     readonly email: string | null;
     /** The persona this command says it is acting as (`--as`); a persona is never the human. */
     readonly actingPersona?: string;
-    /** True inside an AI session (Claude Code or Gemini CLI set a marker in the environment). */
+    /** True inside an AI session (Claude Code, Gemini CLI or Antigravity CLI set a marker in the environment). */
     readonly aiSession: boolean;
     /** Records on this machine that the human set an autonomy setting (TAI-634); the unattended run asks for it as well as the page. */
     readonly attest?: (email: string, key: string, value: string) => Promise<void>;
 }
 
-/** Claude Code and Gemini CLI mark the shells they start. A marker is a guard against an AI session
+/** Claude Code, Gemini CLI and Antigravity CLI (agy) mark the shells they start. A marker is a guard against an AI session
  *  raising its own autonomy by accident, not a defence against one that sets out to evade it. */
 export function inAiSession(env: NodeJS.ProcessEnv = process.env): boolean {
-    return Boolean(env["CLAUDECODE"] || env["CLAUDE_CODE_ENTRYPOINT"] || env["GEMINI_CLI"]);
+    return Boolean(env["CLAUDECODE"] || env["CLAUDE_CODE_ENTRYPOINT"] || env["GEMINI_CLI"] || env["ANTIGRAVITY_AGENT"] || env["ANTIGRAVITY_CONVERSATION_ID"]);
 }
 
 interface Loaded {
