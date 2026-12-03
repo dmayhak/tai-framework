@@ -49,6 +49,12 @@ export interface YoloDeps {
      * whose push was refused leaves exactly this, so the stop can say so instead of "cause not known". Without it nothing is checked.
      */
     readonly unpushedOnCheckout?: () => Promise<{ readonly branch: string; readonly commits: readonly string[]; readonly onDefault?: boolean }>;
+    /**
+     * TAI-814: how many comments the run's own account has on the PR. A fix run that is asked to post one comment with a line per
+     * finding can have that refused and still end "ok", so the run asks the host instead of taking its word: a count that did not
+     * grow means the decisions are not on the PR. Without it nothing is checked.
+     */
+    readonly ownComments?: (task: DevTask, prUrl: string) => Promise<number>;
     /** The PR's head commit now. */
     readonly head: (task: DevTask, prUrl: string) => Promise<string>;
     readonly handoff: (key: string, body: string) => Promise<void>;
@@ -179,6 +185,8 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 const before = reviewed.review.head;
                 // TAI-800: what the checkout already held unpushed, so only the run's own commits count.
                 const had = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
+                // TAI-814: the run's own comments before the fix, so only a comment this fix run posted counts as its decisions.
+                const commentsBefore = deps.ownComments ? await deps.ownComments(task, prUrl) : 0;
                 const fixed = await deps.fix(task, prUrl, open, round);
                 if (!fixed.ok) return await say(`The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`, fixed.summary, "read the PR comments and finish the decisions by hand.");
                 // TAI-799: a commit that never reached the PR is not a decision: the review would approve the old head and the fix would be lost.
@@ -189,6 +197,15 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                         `The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`,
                         `${unpushedStop(left, "the fix run")}${lastWords}`,
                         "push the branch by hand (the commits are in the run's checkout), or read the PR comments and finish the decisions by hand.",
+                    );
+                }
+                // TAI-814: a fix run that could not post its decision comment still ends "ok"; the merge would then leave no decisions on the PR.
+                if (deps.ownComments && (await deps.ownComments(task, prUrl)) <= commentsBefore) {
+                    const lastWords = fixed.summary.trim() ? ` The fix run's last words: ${fixed.summary.trim().slice(0, 400)}` : "";
+                    return await say(
+                        `The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`,
+                        `the decisions were not posted: the run's account has no new comment on the PR after the fix run (a refused comment command is the usual cause).${lastWords}`,
+                        "post the decisions on the PR by hand (one line per finding), then run the ticket again.",
                     );
                 }
                 // A push makes the approval stale, so only a fix that moved the head needs a fresh review.

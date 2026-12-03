@@ -218,6 +218,45 @@ describe("runYolo (TAI-634)", () => {
         assert.equal(out.state, "handed-on");
     });
 
+    describe("the fix run's decision comment (TAI-814)", () => {
+        const approved = () => script({ reviews: [{ findings: findingsOf(finding("nitpick")), decision: "approve", head: "a" }], heads: ["a"] });
+        /** An `ownComments` dependency that holds `before` comments until the fix run ends, then `after`. */
+        const comments = (s: Script, before: number, after: number) => async () => (s.log.some((l) => l.startsWith("fix")) ? after : before);
+
+        it("stops as waiting for a person when the run's account has no new comment after the fix run", async () => {
+            const s = approved();
+            let merged = false;
+            const out = await runYolo(task, deps(s, { ownComments: comments(s, 1, 1), afterApproved: async () => ((merged = true), { state: "handed-on", note: "ok" }) }));
+            assert.equal(out.state, "waiting");
+            assert.equal(merged, false);
+            assert.match(s.handoffs[0]!, /the decisions were not posted/);
+            assert.match(s.handoffs[0]!, /post the decisions on the PR by hand/);
+        });
+
+        it("carries on as before when the run posted a comment", async () => {
+            const s = approved();
+            const out = await runYolo(task, deps(s, { ownComments: comments(s, 1, 2), afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
+            assert.equal(out.state, "handed-on");
+            assert.deepEqual(s.handoffs, []);
+        });
+
+        it("counts only comments made after the fix run began: an earlier round's comment does not stand in", async () => {
+            const s = approved();
+            const out = await runYolo(task, deps(s, { ownComments: comments(s, 3, 3), afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
+            assert.equal(out.state, "waiting");
+        });
+
+        it("asks nothing when no finding was left to decide, and nothing when the dependency is absent", async () => {
+            const clean = script({ reviews: [{ findings: findingsOf(finding("good")), decision: "approve", head: "a" }] });
+            let asked = 0;
+            const out = await runYolo(task, deps(clean, { ownComments: async () => (asked++, 0), afterApproved: async () => ({ state: "handed-on", note: "ok" }) }));
+            assert.equal(out.state, "handed-on");
+            assert.equal(asked, 0);
+            const s = approved();
+            assert.equal((await runYolo(task, deps(s, { afterApproved: async () => ({ state: "handed-on", note: "ok" }) }))).state, "handed-on");
+        });
+    });
+
     it("stops on a finding above Suggestion, naming it, without deciding anything", async () => {
         const s = script({ reviews: [{ findings: findingsOf(finding("critical", "Race in the lock"), finding("suggestion")), decision: "approve", head: "a" }] });
         const out = await runYolo(task, deps(s));

@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 179 (2026-12-02)
+
+**TAI-814 (Dev TAI-815): a fix run that could not post its decision comment stops the ticket.** Found in the third unattended run (TAI-805, PR 69), alongside the roster refusal (rev 177): a fix run asked to post one comment with a line per finding had it refused, said so in its Jira hand-off, ended "ok", and the run merged with no decisions on the PR. The same shape as the refused push (rev 173).
+
+* `YoloDeps.ownComments` counts the comments the run's own account has on the PR; `runYolo` reads it before and after a fix run that was given findings, and a count that did not grow stops the ticket as waiting for a person: "the decisions were not posted", with the post-by-hand next step, and no merge. The count is of the run's own account, so a comment from the reviewer or a person does not stand in, and a comment from an earlier round does not either.
+* `dev-yolo-wiring.ts` supplies it from `listPullRequestComments` and the building run's `getCurrentUser`. Without the dependency nothing is checked, as for the push check.
+* Tests: the stop, the carry-on, an earlier comment not counting, no finding left asking nothing (`dev-yolo.test.ts`), and the own-account filter through the wiring.
+
 ## rev 178 (2026-12-02)
 
 **TAI-820 (Dev TAI-821): Antigravity CLI counts as an AI session.** TAI's skills already worked in Antigravity CLI (`agy`), which reads `~/.gemini/skills`, so the installer is unchanged. `agy` sets `ANTIGRAVITY_AGENT` and `ANTIGRAVITY_CONVERSATION_ID` in the shells it starts, and the AI-session guard (`inAiSession`) did not know them, so a command run from `agy` was treated as a human's.
