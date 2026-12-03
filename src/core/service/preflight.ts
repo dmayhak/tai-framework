@@ -70,7 +70,7 @@ export async function realPath(path: string): Promise<string> {
 }
 
 export interface LocalPreflightFacts {
-    /** Run from an AI session (Claude Code or Gemini CLI markers in the environment). */
+    /** Run from an AI session (Claude Code, Gemini CLI or Antigravity CLI markers in the environment). */
     readonly aiSession: boolean;
     /** The directory the command was started in, when it is known (a person's own start). The service's clone is never a folder a person works in. */
     readonly startedIn?: string;
