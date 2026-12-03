@@ -146,19 +146,20 @@ export async function unpushedCommits(cwd: string, branch: string): Promise<stri
  * TAI-803: the branch the checkout is on and its commits the git host lacks, for a build run that ended with no PR. A branch that was
  * never pushed is measured against the default branch on `origin`. Empty (and no branch) when git cannot say or HEAD is detached.
  */
-export async function unpushedOnCheckout(cwd: string): Promise<{ readonly branch: string; readonly commits: string[] }> {
+export async function unpushedOnCheckout(cwd: string): Promise<{ readonly branch: string; readonly commits: string[]; readonly onDefault?: boolean }> {
     const none = { branch: "", commits: [] as string[] };
     try {
         const branch = (await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd })).stdout.trim();
         if (!branch || branch === "HEAD") return none;
+        const def = await defaultBranch(cwd);
         let base = `refs/remotes/origin/${branch}`;
         try {
             await execFileAsync("git", ["rev-parse", "--verify", "--quiet", base], { cwd });
         } catch {
-            base = `refs/remotes/origin/${await defaultBranch(cwd)}`;
+            base = `refs/remotes/origin/${def}`;
         }
         const out = (await execFileAsync("git", ["rev-list", "--abbrev-commit", `${base}..HEAD`], { cwd })).stdout;
-        return { branch, commits: out.split("\n").map((l) => l.trim()).filter(Boolean) };
+        return { branch, commits: out.split("\n").map((l) => l.trim()).filter(Boolean), onDefault: branch === def };
     } catch {
         return none;
     }

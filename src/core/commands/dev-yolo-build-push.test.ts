@@ -37,6 +37,22 @@ describe("a build that ended with no PR (TAI-803)", () => {
         assert.match(handoffs[0]!, /someone needs to run git push/, "the agent's own output is still kept");
     });
 
+    it("on main or master it says to move the commits to a new branch and never prints a push of the default branch (TAI-804)", async () => {
+        for (const branch of ["main", "master"]) {
+            const handoffs: string[] = [];
+            await runYolo(task, deps(handoffs, { unpushedOnCheckout: async () => ({ branch, commits: ["b6e1292"] }) }));
+            assert.match(handoffs[0]!, /move them onto a new branch/);
+            assert.doesNotMatch(handoffs[0]!, new RegExp(`git push origin ${branch}`));
+        }
+    });
+
+    it("on a default branch with another name (origin/HEAD says so) it also says to move the commits (TAI-804)", async () => {
+        const handoffs: string[] = [];
+        await runYolo(task, deps(handoffs, { unpushedOnCheckout: async () => ({ branch: "develop", commits: ["b6e1292"], onDefault: true }) }));
+        assert.match(handoffs[0]!, /move them onto a new branch/);
+        assert.doesNotMatch(handoffs[0]!, /git push origin develop/);
+    });
+
     it("keeps the old reason when the checkout has nothing unpushed or the check is not wired", async () => {
         for (const over of [{ unpushedOnCheckout: async () => ({ branch: "b", commits: [] }) }, {}]) {
             const handoffs: string[] = [];
@@ -75,5 +91,33 @@ describe("a build that ended with no PR (TAI-803)", () => {
         writeFileSync(path.join(work, "a"), "2");
         git(work, "commit", "-q", "-am", "two");
         assert.equal((await unpushedOnCheckout(work)).commits.length, 1);
+        assert.equal((await unpushedOnCheckout(work)).onDefault, false);
+        git(work, "checkout", "-q", "main");
+        writeFileSync(path.join(work, "a"), "3");
+        git(work, "commit", "-q", "-am", "on main");
+        const onMain = await unpushedOnCheckout(work);
+        assert.equal(onMain.onDefault, true);
+        assert.equal(onMain.commits.length, 1);
+    });
+
+    it("unpushedOnCheckout reads a default branch not named main from origin/HEAD", async () => {
+        const root = mkdtempSync(path.join(tmpdir(), "tai-build-push-"));
+        const git = (cwd: string, ...a: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, stdio: "pipe" }).toString();
+        git(root, "init", "-q", "--bare", "-b", "trunk", "remote.git");
+        git(root, "clone", "-q", "remote.git", "work");
+        const work = path.join(root, "work");
+        writeFileSync(path.join(work, "a"), "0");
+        git(work, "add", "a");
+        git(work, "commit", "-q", "-m", "base");
+        git(work, "push", "-q", "origin", "HEAD:trunk");
+        git(work, "fetch", "-q", "origin");
+        git(work, "remote", "set-head", "origin", "trunk");
+        git(work, "checkout", "-q", "-B", "trunk", "origin/trunk");
+        writeFileSync(path.join(work, "a"), "1");
+        git(work, "commit", "-q", "-am", "one");
+        const r = await unpushedOnCheckout(work);
+        assert.equal(r.branch, "trunk");
+        assert.equal(r.onDefault, true);
+        assert.equal(r.commits.length, 1);
     });
 });
