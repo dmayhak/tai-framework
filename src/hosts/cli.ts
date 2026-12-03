@@ -146,7 +146,7 @@ import { PersonaScopedGitHost } from "../core/persona/scoped-git-host.js";
 import { createGitHostSession, hasGitHostCredentials, resolveGitHostKind, selfReviewAllowed, type GitHostSession } from "../core/git/host-factory.js";
 import { detectGitRemote } from "../core/commands/discovery.js";
 import { toPullRequestId, toRepoId, type GitHost, type GitMutationResult, type PullRequestComment, type PullRequestRef, type RepoId } from "../core/git/interface.js";
-import { loadPrReviewers, isEligibleReviewer, githubReviewers, reviewersNotRequested } from "../core/git/pr-reviewers.js";
+import { loadPrReviewers, isEligibleReviewer, githubReviewers, reviewersNotRequested, type PrReviewer } from "../core/git/pr-reviewers.js";
 import { refreshLocalDefaultBranch, renderLocalFetchNote } from "../core/git/local-fetch.js";
 import { gatherDiff, gatherMergedDiff, readFileAtRef, readRenderedFindings, readReviewManifest, recordRenderedFindings, renderReviewPrep, writeReviewFiles } from "../core/git/review-prep.js";
 import { renderPersonaTurn } from "../core/persona/turn.js";
@@ -593,29 +593,63 @@ export async function postReviewFindings(deps: ReviewPostingDeps, repoArg: strin
 }
 
 /**
- * Resolves who's allowed to run `git-pr review` (rev 52, TAI-159 ADR — see the AskUserQuestion-
+ * TAI-812: the `git-pr` actions that resolve their git host through `resolveReviewerGitHost`, and whether each needs the acting human
+ * on the PR Reviewers roster. Only a plain `comment` does not: it is not a review, it carries the acting persona's stamp, and an
+ * unattended Developer run has to post its decisions on a PR. The table is typed over the union, so a new action must say which it
+ * is, and every caller passes its own action name (a test reads this file to check that each one does).
+ */
+export type ReviewerHostAction = "render-findings" | "review-prep" | "review" | "comment" | "comment-findings" | "unapprove";
+
+const ACTION_NEEDS_ROSTER: Readonly<Record<ReviewerHostAction, boolean>> = {
+    "render-findings": true,
+    "review-prep": true,
+    review: true,
+    comment: false,
+    "comment-findings": true,
+    unapprove: true,
+};
+
+export function gitPrActionNeedsRoster(action: ReviewerHostAction): boolean {
+    return ACTION_NEEDS_ROSTER[action];
+}
+
+/**
+ * TAI-812: the roster decision for one `git-pr` action, apart from the session so a test can drive it. A plain `comment` returns at
+ * once and never loads the roster; every other action throws unless the acting human is listed on the PR Reviewers page.
+ */
+export async function assertRosterAccess(
+    action: ReviewerHostAction,
+    human: Pick<HumanRef, "id"> & Partial<HumanRef>,
+    email: string | undefined,
+    loadReviewers: () => Promise<readonly PrReviewer[]>
+): Promise<void> {
+    if (!gitPrActionNeedsRoster(action)) return;
+    if (!isEligibleReviewer(await loadReviewers(), human)) {
+        throw new Error(
+            `${email ?? human.displayName ?? String(human.id)} is not on the "PR Reviewers" roster — only listed humans may run git-pr ${action} (rev 52, TAI-159 ADR). ` +
+                `Add them to the roster page, or have an already-eligible reviewer perform this review instead.`
+        );
+    }
+}
+
+/**
+ * Resolves who's allowed to run a review action of `git-pr` (rev 52, TAI-159 ADR — see the AskUserQuestion-
  * confirmed decision this implements): authorization is no longer "does this issue's persona
  * hold reviewPullRequest" (there's no CodeReview subtask left to carry that persona context)
  * — it's "is the current human (BITBUCKET_EMAIL) on the PR Reviewers roster." Throws the same
  * fail-loudly way `resolveGitHost`/`PersonaPermissionError` do elsewhere on a real rejection,
  * rather than silently letting an ineligible human review. Returns a plain, unscoped `GitHost`
  * — no `PersonaScopedGitHost` wrapper, since the roster check above already IS the
- * authorization gate for this action.
+ * authorization gate for these actions. TAI-812: the one exception is a plain `comment`
+ * (`gitPrActionNeedsRoster`), which skips the roster check and still returns the same unscoped host.
  */
 async function resolveReviewerGitHost(
-    config: ResolvedConfig
+    config: ResolvedConfig,
+    action: ReviewerHostAction
 ): Promise<{ readonly gitHost: GitHost; readonly currentHuman: HumanRef }> {
     const { backend, email } = await gitHostSession(config);
     const currentHuman = await resolveCurrentHuman(backend.gitHost, email);
-
-    const reviewers = await loadPrReviewers(config.backend.docStore, { spaceKey: config.spaceKey, projectKey: config.projectKey });
-    if (!isEligibleReviewer(reviewers, currentHuman)) {
-        throw new Error(
-            `${email ?? currentHuman.displayName} is not on the "PR Reviewers" roster — only listed humans may run git-pr review (rev 52, TAI-159 ADR). ` +
-                `Add them to the roster page, or have an already-eligible reviewer perform this review instead.`
-        );
-    }
-
+    await assertRosterAccess(action, currentHuman, email, () => loadPrReviewers(config.backend.docStore, { spaceKey: config.spaceKey, projectKey: config.projectKey }));
     return { gitHost: backend.gitHost, currentHuman };
 }
 
@@ -853,7 +887,7 @@ export async function createdSubtaskMapNote(
 
 /** TAI-527: the PR's current head for the findings preview; `null` when the PR is not found. Throws when the host cannot be reached. */
 async function previewLiveCommit(config: ResolvedConfig, reviewOf: { readonly repo: string; readonly pr: string }): Promise<string | null> {
-    const { gitHost } = await resolveReviewerGitHost(config);
+    const { gitHost } = await resolveReviewerGitHost(config, "render-findings");
     return (await gitHost.getPullRequest(toRepoId(reviewOf.repo), toPullRequestId(reviewOf.pr)))?.sourceCommit ?? null;
 }
 
@@ -2050,7 +2084,7 @@ async function main(): Promise<void> {
         if (action === "review-prep") {
             const [repoArg, prIdArg] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config);
+            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "review-prep");
             const repo = toRepoId(repoArg);
 
             const prId = await resolvePullRequestId(gitHost, repo, prIdArg);
@@ -2107,7 +2141,7 @@ async function main(): Promise<void> {
             return;
         }
 
-        // rev 52 (TAI-159 ADR): review/comment are roster-gated, not persona-gated — no
+        // rev 52 (TAI-159 ADR): review is roster-gated, not persona-gated (a plain comment is neither, TAI-812) — no
         // <ISSUE-KEY> at all (there's no CodeReview subtask left to resolve permission
         // through; see resolveReviewerGitHost's own comment). Handled separately from
         // create/merge, which still resolve permission from an <ISSUE-KEY>'s persona field
@@ -2115,7 +2149,7 @@ async function main(): Promise<void> {
         if (action === "review") {
             const [repoArg, ...gitArgs] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config);
+            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "review");
             await postReviewDecision({ gitHost, currentHuman, config }, repoArg, gitArgs);
             return;
         }
@@ -2164,13 +2198,12 @@ async function main(): Promise<void> {
             return;
         }
 
-        // TAI-187: posting review findings as a real PR comment — same roster gate as
-        // `review` (the human posting findings is the same one about to decide approve/
-        // requestChanges next), same optional-[PR-ID] resolution.
+        // TAI-187: posting a plain PR comment, same optional-[PR-ID] resolution as `review`. TAI-812: unlike
+        // `review` it does not need the PR Reviewers roster, so an unattended Developer run can post its decisions.
         if (action === "comment") {
             const [repoArg, ...gitArgs] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config);
+            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "comment");
             const repo = toRepoId(repoArg);
 
             const { prIdArg, body } = parseCommentArgs(gitArgs);
@@ -2194,7 +2227,7 @@ async function main(): Promise<void> {
         if (action === "comment-findings") {
             const [repoArg, ...gitArgs] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config);
+            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "comment-findings");
             await postReviewFindings({ gitHost, currentHuman, config }, repoArg, gitArgs);
             return;
         }
@@ -2206,7 +2239,7 @@ async function main(): Promise<void> {
         if (action === "unapprove") {
             const [repoArg, prIdArg] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config);
+            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "unapprove");
             const repo = toRepoId(repoArg);
 
             const prId = await resolvePullRequestId(gitHost, repo, prIdArg);

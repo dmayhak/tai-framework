@@ -54,6 +54,9 @@ import {
     renderUsage,
     postReviewDecision,
     postReviewFindings,
+    gitPrActionNeedsRoster,
+    type ReviewerHostAction,
+    assertRosterAccess,
 } from "./cli.js";
 import type { IssueFilter, IssueKey, WorkTracker } from "../core/storage/interface.js";
 import type { InitState } from "../core/commands/target-init.js";
@@ -1384,5 +1387,58 @@ describe("git-pr review and comment-findings refuse a PR that is no longer open 
         const { host, writes } = fakeHost("open");
         await postReviewDecision({ gitHost: host, currentHuman: human, config }, "acme/widgets", ["7", "requestChanges"]);
         assert.deepEqual(writes, ["reviewPullRequest"]);
+    });
+});
+
+describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
+    const ACTIONS: readonly ReviewerHostAction[] = ["render-findings", "review-prep", "review", "comment", "comment-findings", "unapprove"];
+
+    it("a plain comment does not, so a Developer run can post its decisions", () => {
+        assert.equal(gitPrActionNeedsRoster("comment"), false);
+    });
+
+    it("every other action that resolves the reviewer host still does", () => {
+        for (const action of ACTIONS.filter((a) => a !== "comment")) {
+            assert.equal(gitPrActionNeedsRoster(action), true, action);
+        }
+    });
+
+    const unlisted = { id: toHumanId("bob"), displayName: "Bob", email: "bob@example.com" } as HumanRef;
+    const listed = { id: toHumanId("reba"), displayName: "Reba", email: "reba@example.com" } as HumanRef;
+    const roster = [{ ...listed }];
+
+    it("an unrostered human can comment, and the roster is not even loaded", async () => {
+        let loaded = 0;
+        await assertRosterAccess("comment", unlisted, "bob@example.com", async () => (loaded++, roster));
+        assert.equal(loaded, 0);
+    });
+
+    it("an unrostered human is still refused for every other action, with the roster message", async () => {
+        for (const action of ACTIONS.filter((a) => a !== "comment")) {
+            await assert.rejects(assertRosterAccess(action, unlisted, "bob@example.com", async () => roster), new RegExp(`bob@example\\.com is not on the "PR Reviewers" roster.*git-pr ${action}`), action);
+        }
+    });
+
+    it("a rostered human passes every action", async () => {
+        for (const action of ACTIONS) await assertRosterAccess(action, listed, "reba@example.com", async () => roster);
+    });
+
+    it("each call site passes the action of the block it sits in, so none can drop or mistype it", async () => {
+        const { readFile } = await import("node:fs/promises");
+        const source = await readFile(new URL("./cli.ts", import.meta.url), "utf8");
+        // Inside the git-pr section every call sits under an `if (action === "NAME")` block; the argument must be that NAME.
+        const chunks = source.split(/(?=if \(action === ")/);
+        const seen = new Set<string>();
+        for (const chunk of chunks) {
+            const name = /^if \(action === "([a-z-]+)"\)/.exec(chunk)?.[1];
+            for (const call of chunk.matchAll(/resolveReviewerGitHost\(config(?:, "([a-z-]+)")?\)/g)) {
+                // The one call outside an action block is the findings preview, which asks for render-findings.
+                assert.equal(call[1], name ?? "render-findings", `a call under ${name ?? "(no block)"} passes ${call[1] ?? "no action"}`);
+                if (call[1]) seen.add(call[1]);
+            }
+        }
+        // The findings preview (a function, not an action block) asks for render-findings.
+        assert.match(source, /previewLiveCommit[\s\S]*?resolveReviewerGitHost\(config, "render-findings"\)/);
+        for (const action of ["review-prep", "review", "comment", "comment-findings", "unapprove"]) assert.ok(seen.has(action), `${action} has a call site`);
     });
 });

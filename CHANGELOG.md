@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 177 (2026-12-02)
+
+**TAI-812 (Dev TAI-813): a plain `git-pr comment` no longer needs the PR Reviewers roster.** Found in the third unattended run as bot accounts (TAI-805, PR 69): both fix rounds fixed their findings and pushed, then `git-pr comment` was refused with "bob@mayhak.com is not on the PR Reviewers roster", so the PR carries no record of the decisions. The same refusal is the likely reason PR 63 had none.
+
+* `cli.ts` has a typed table of the actions that resolve the reviewer host (`ReviewerHostAction`) and `gitPrActionNeedsRoster`: only the plain `comment` action is exempt. `resolveReviewerGitHost` takes the action as a required argument and every caller passes its own, so the compiler stops a dropped one and a test reads `cli.ts` to check that each call passes the action of the block it sits in. The roster decision itself is `assertRosterAccess` (exported, the roster loader injected), so tests show an unrostered human can `comment` without the roster being loaded and is still refused every other action. `review`, `comment-findings` and the rest are unchanged. The comment still carries the acting persona's stamp, and the bot is not added to the roster.
+* Not changed: a fix run that is refused its decision comment still ends `ok` and the run goes on to the merge. That is filed apart from this.
+
 ## rev 176 (2026-12-02)
 
 **TAI-804 (Dev TAI-805): the stop does not suggest pushing main or master.** Follow-up to rev 174 (PR 66 review nitpick): when a build ended with no PR and the checkout was on the default branch, the Next line printed `git push origin main`, a form the build allow rules deny.

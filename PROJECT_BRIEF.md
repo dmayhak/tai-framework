@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-02 (rev 176). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-02 (rev 177). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -590,7 +590,7 @@ These are settled. Change them deliberately and update this file if you do.
   for review, so self-approval can only happen when one human fills both roles (the
   solo-dev case named above; on GitHub, which refuses an author's own approval, that case is
   the opt-in recorded self-review in §6). **What review separation means in practice:** the reviewer is a human — one on the "PR Reviewers" roster for a
-  PR, the human closing a `DesignReview` for a design. The AI prepares the findings or
+  PR (the roster gates `git-pr review`, `comment-findings` and the other review actions; a plain `git-pr comment` does not need it, so an unattended Developer run can post its decisions on a PR), the human closing a `DesignReview` for a design. The AI prepares the findings or
   review notes and the human decides. A fresh context is preferred for preparing them, not
   the session that wrote the work under review.
 - **Checkpoints are enforced in Team AI's plugin layer,** not via native Jira validators

@@ -234,7 +234,7 @@ function prSkillBody(taiHome: string): string {
         "```\n\n" +
         "**`review-prep`/`review`/`comment`/`comment-findings`/`unapprove` take NO `<ISSUE-KEY>`** — unlike " +
         "`create`/`merge`, none is scoped to one issue at all (rev 52, TAI-159 ADR): each resolves " +
-        "the acting human from the git host's credentials and checks them against the " +
+        "the acting human from the git host's credentials and (all but a plain `comment`) checks them against the " +
         "\"PR Reviewers\" roster, rejecting if they aren't listed. Passing an issue key as the " +
         "first argument to any of them fails with \"Malformed RepoId\" — `<REPO>` really is the " +
         "first argument. **`render-findings` takes neither `<ISSUE-KEY>` nor `<REPO>`** — it's a " +
