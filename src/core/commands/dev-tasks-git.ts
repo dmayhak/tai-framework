@@ -151,14 +151,15 @@ export async function unpushedOnCheckout(cwd: string): Promise<{ readonly branch
     try {
         const branch = (await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd })).stdout.trim();
         if (!branch || branch === "HEAD") return none;
+        const def = await defaultBranch(cwd);
         let base = `refs/remotes/origin/${branch}`;
         try {
             await execFileAsync("git", ["rev-parse", "--verify", "--quiet", base], { cwd });
         } catch {
-            base = `refs/remotes/origin/${await defaultBranch(cwd)}`;
+            base = `refs/remotes/origin/${def}`;
         }
         const out = (await execFileAsync("git", ["rev-list", "--abbrev-commit", `${base}..HEAD`], { cwd })).stdout;
-        return { branch, commits: out.split("\n").map((l) => l.trim()).filter(Boolean), onDefault: branch === (await defaultBranch(cwd)) };
+        return { branch, commits: out.split("\n").map((l) => l.trim()).filter(Boolean), onDefault: branch === def };
     } catch {
         return none;
     }

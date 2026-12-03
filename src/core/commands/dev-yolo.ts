@@ -146,7 +146,7 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 ...stop,
                 cause: `the checkout has ${n} commit${n === 1 ? "" : "s"} (${left.commits.slice(0, 5).join(", ")}) on ${left.branch} that ${n === 1 ? "is" : "are"} not on the git host, so the push did not happen (a refused command is the usual cause).`,
                 next: left.onDefault || /^(main|master)$/.test(left.branch)
-                    ? `the commits are on ${left.branch}, which is not pushed from here: move them onto a new branch named for the ticket (\`git switch -c <branch>\`), push that branch with \`git push origin <branch>\`, open the PR with \`git-pr create\`, and record the check with \`git-pr check\`.`
+                    ? `the commits are on ${left.branch}, which is not pushed from here: move them onto a new branch named for the ticket (\`git switch -c <branch>\`), push that branch with \`git push origin <branch>\`, open the PR with \`git-pr create\`, and record the check with \`git-pr check\`; then put ${left.branch} back level with the host (\`git branch -f ${left.branch} origin/${left.branch}\` from the new branch) so the next run's pull of it does not carry those commits.`
                     : `push the branch with \`git push origin ${left.branch}\`, open the PR with \`git-pr create\`, and record the check with \`git-pr check\`.`,
             });
         }
