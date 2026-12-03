@@ -6,7 +6,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 **TAI-812 (Dev TAI-813): a plain `git-pr comment` no longer needs the PR Reviewers roster.** Found in the third unattended run as bot accounts (TAI-805, PR 69): both fix rounds fixed their findings and pushed, then `git-pr comment` was refused with "bob@mayhak.com is not on the PR Reviewers roster", so the PR carries no record of the decisions. The same refusal is the likely reason PR 63 had none.
 
-* `cli.ts` has `gitPrActionNeedsRoster`: only the plain `comment` action is exempt, and `resolveReviewerGitHost` takes the action name (default `review`, so every other caller keeps the roster check). `review`, `comment-findings` and the rest are unchanged. The comment still carries the acting persona's stamp, and the bot is not added to the roster.
+* `cli.ts` has a typed table of the actions that resolve the reviewer host (`ReviewerHostAction`) and `gitPrActionNeedsRoster`: only the plain `comment` action is exempt. `resolveReviewerGitHost` takes the action as a required argument and every caller passes its own, so the compiler stops a dropped one and a test reads `cli.ts` to check that each call passes the action of the block it sits in. `review`, `comment-findings` and the rest are unchanged. The comment still carries the acting persona's stamp, and the bot is not added to the roster.
 * Not changed: a fix run that is refused its decision comment still ends `ok` and the run goes on to the merge. That is filed apart from this.
 
 ## rev 176 (2026-12-02)

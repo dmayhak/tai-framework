@@ -55,6 +55,7 @@ import {
     postReviewDecision,
     postReviewFindings,
     gitPrActionNeedsRoster,
+    type ReviewerHostAction,
 } from "./cli.js";
 import type { IssueFilter, IssueKey, WorkTracker } from "../core/storage/interface.js";
 import type { InitState } from "../core/commands/target-init.js";
@@ -1389,18 +1390,34 @@ describe("git-pr review and comment-findings refuse a PR that is no longer open 
 });
 
 describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
+    const ACTIONS: readonly ReviewerHostAction[] = ["render-findings", "review-prep", "review", "comment", "comment-findings", "unapprove"];
+
     it("a plain comment does not, so a Developer run can post its decisions", () => {
         assert.equal(gitPrActionNeedsRoster("comment"), false);
     });
 
-    it("review, comment-findings, review-prep and every other action still do", () => {
-        for (const action of ["review", "comment-findings", "review-prep", "render-findings", "merge", "create", "check", "anything-else"]) {
+    it("every other action that resolves the reviewer host still does", () => {
+        for (const action of ACTIONS.filter((a) => a !== "comment")) {
             assert.equal(gitPrActionNeedsRoster(action), true, action);
         }
     });
 
-    it("the default for resolveReviewerGitHost is the roster check: an action name is needed to skip it", () => {
-        assert.equal(gitPrActionNeedsRoster("review"), true);
-        assert.equal(gitPrActionNeedsRoster(""), true);
+    it("each call site passes the action of the block it sits in, so none can drop or mistype it", async () => {
+        const { readFile } = await import("node:fs/promises");
+        const source = await readFile(new URL("./cli.ts", import.meta.url), "utf8");
+        // Inside the git-pr section every call sits under an `if (action === "NAME")` block; the argument must be that NAME.
+        const chunks = source.split(/(?=if \(action === ")/);
+        const seen = new Set<string>();
+        for (const chunk of chunks) {
+            const name = /^if \(action === "([a-z-]+)"\)/.exec(chunk)?.[1];
+            for (const call of chunk.matchAll(/resolveReviewerGitHost\(config(?:, "([a-z-]+)")?\)/g)) {
+                // The one call outside an action block is the findings preview, which asks for render-findings.
+                assert.equal(call[1], name ?? "render-findings", `a call under ${name ?? "(no block)"} passes ${call[1] ?? "no action"}`);
+                if (call[1]) seen.add(call[1]);
+            }
+        }
+        // The findings preview (a function, not an action block) asks for render-findings.
+        assert.match(source, /previewLiveCommit[\s\S]*?resolveReviewerGitHost\(config, "render-findings"\)/);
+        for (const action of ["review-prep", "review", "comment", "comment-findings", "unapprove"]) assert.ok(seen.has(action), `${action} has a call site`);
     });
 });
