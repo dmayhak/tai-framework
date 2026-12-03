@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-02 (rev 177). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-02 (rev 178). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -14,7 +14,7 @@
 ## 1. Vision
 
 Team AI is a multi-persona, spec-driven development framework for AI coding assistants
-(Claude Code and Gemini CLI first; Antigravity CLI later). It layers structured process,
+(Claude Code, Gemini CLI and Antigravity CLI). It layers structured process,
 role-based AI personas, and human oversight on top of an external, pluggable
 "source of truth" for project state.
 
@@ -1239,7 +1239,7 @@ comment's content.
   with a type, default and meaning, and refuses an unknown key or a bad value; a hand-edited bad row is ignored and
   reported. `settings` shows every setting with its value and default, `settings set <key> <value>` changes one, and
   `settings admins add|remove <email>` edits the list (`core/commands/settings.ts`). An autonomy change is refused
-  from an acting persona (`--as`), from an AI session (Claude Code and Gemini CLI mark their shells), and from a
+  from an acting persona (`--as`), from an AI session (Claude Code, Gemini CLI and Antigravity CLI mark their shells), and from a
   human not on the list; with an empty list a human may add only themselves. The AI-session check is a guard
   against accidental self-escalation, not a defence against a session set on evading it. The `Autonomy admins` list is
   the same: anyone who can edit the Confluence page can edit it by hand, so it gates this command and is not proof of a
@@ -1561,7 +1561,7 @@ each new persona to help build the next.
 ## 10. Tech Stack & Environment
 
 - **Language:** TypeScript (strict), Node.js 20+, ESM.
-- **Runtimes targeted:** Claude Code and Gemini CLI first; Antigravity CLI later.
+- **Runtimes targeted:** Claude Code, Gemini CLI and Antigravity CLI (`agy`). Antigravity reads the Gemini skills from `~/.gemini/skills`, so the installer writes nothing extra for it; its shells are marked by `ANTIGRAVITY_AGENT` and `ANTIGRAVITY_CONVERSATION_ID`.
 - **Storage/integration:** Atlassian **REST API** (`/rest/api/3`, `/wiki/api/v2`),
   authenticated as the human via API token (OAuth 2.1 3LO layerable later); local filesystem
   adapter as fallback. Native `fetch` — no HTTP client dependency. **Not** the Atlassian

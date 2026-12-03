@@ -102,6 +102,8 @@ describe("tai-settings", () => {
         assert.equal(inAiSession({}), false);
         assert.equal(inAiSession({ CLAUDECODE: "1" }), true);
         assert.equal(inAiSession({ GEMINI_CLI: "1" }), true);
+        assert.equal(inAiSession({ ANTIGRAVITY_AGENT: "1" }), true);
+        assert.equal(inAiSession({ ANTIGRAVITY_CONVERSATION_ID: "abc" }), true);
     });
 });
 
