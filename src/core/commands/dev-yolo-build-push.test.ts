@@ -46,6 +46,13 @@ describe("a build that ended with no PR (TAI-803)", () => {
         }
     });
 
+    it("on a default branch with another name (origin/HEAD says so) it also says to move the commits (TAI-804)", async () => {
+        const handoffs: string[] = [];
+        await runYolo(task, deps(handoffs, { unpushedOnCheckout: async () => ({ branch: "develop", commits: ["b6e1292"], onDefault: true }) }));
+        assert.match(handoffs[0]!, /move them onto a new branch/);
+        assert.doesNotMatch(handoffs[0]!, /git push origin develop/);
+    });
+
     it("keeps the old reason when the checkout has nothing unpushed or the check is not wired", async () => {
         for (const over of [{ unpushedOnCheckout: async () => ({ branch: "b", commits: [] }) }, {}]) {
             const handoffs: string[] = [];
