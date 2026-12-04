@@ -1434,4 +1434,31 @@ describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
         assert.equal(typeof wrong, "function");
         assert.deepEqual(Object.keys(REVIEWER_HOST_RESOLVERS).sort(), [...ACTIONS].sort());
     });
+
+    it("each git-pr action block calls its own resolver, and nothing else calls resolveReviewerGitHost directly (TAI-819)", () => {
+        const source = readFileSync(new URL("./cli.ts", import.meta.url), "utf8");
+        const own: Readonly<Record<ReviewerHostAction, string>> = {
+            "render-findings": "resolveRenderFindingsHost",
+            "review-prep": "resolveReviewPrepHost",
+            review: "resolveReviewHost",
+            comment: "resolveCommentHost",
+            "comment-findings": "resolveCommentFindingsHost",
+            unapprove: "resolveUnapproveHost",
+        };
+        const allNames = Object.values(own);
+        // The git-pr dispatch block for an action runs from its `if (action === "x") {` line to the next `if (action ===` line.
+        const calledIn = (text: string) => allNames.filter((n) => new RegExp(`\\b${n}\\(`).test(text)).sort();
+        for (const action of ACTIONS.filter((a) => a !== "render-findings")) {
+            const start = source.indexOf(`        if (action === "${action}") {`);
+            assert.ok(start >= 0, `found the ${action} block`);
+            const next = source.indexOf("\n        if (action ===", start + 1);
+            const block = source.slice(start, next < 0 ? undefined : next);
+            assert.deepEqual(calledIn(block), [own[action]], `the ${action} block calls its own resolver and no other`);
+        }
+        // render-findings resolves its host in `previewLiveCommit`, not in a dispatch block.
+        const fnStart = source.indexOf("async function previewLiveCommit(");
+        assert.ok(fnStart >= 0, "found previewLiveCommit");
+        assert.deepEqual(calledIn(source.slice(fnStart, source.indexOf("\n}\n", fnStart))), [own["render-findings"]]);
+        assert.equal(source.match(/\bresolveReviewerGitHost\(/g)?.length, 7, "the definition plus the six named resolvers, no direct call elsewhere");
+    });
 });
