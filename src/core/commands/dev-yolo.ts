@@ -50,11 +50,12 @@ export interface YoloDeps {
      */
     readonly unpushedOnCheckout?: () => Promise<{ readonly branch: string; readonly commits: readonly string[]; readonly onDefault?: boolean }>;
     /**
-     * TAI-814: how many comments the run's own account has on the PR. A fix run that is asked to post one comment with a line per
-     * finding can have that refused and still end "ok", so the run asks the host instead of taking its word: a count that did not
-     * grow means the decisions are not on the PR. Without it nothing is checked.
+     * TAI-814, TAI-822: how many comments the run's own account has on the PR that are the decisions for `findings` (see
+     * `isDecisionsComment`). A fix run that is asked to post one comment with a line per finding can have that refused and still end
+     * "ok", so the run asks the host instead of taking its word: a count that did not grow means the decisions are not on the PR, and
+     * an unrelated comment does not stand in for them. Without it nothing is checked.
      */
-    readonly ownComments?: (task: DevTask, prUrl: string) => Promise<number>;
+    readonly ownComments?: (task: DevTask, prUrl: string, findings: readonly ReviewFinding[]) => Promise<number>;
     /** The PR's head commit now. */
     readonly head: (task: DevTask, prUrl: string) => Promise<string>;
     readonly handoff: (key: string, body: string) => Promise<void>;
@@ -101,6 +102,19 @@ export function reviewDecisionOnHead(activity: readonly PullRequestActivity[], r
         }
     }
     return othersAskedForChanges ? "requestChanges" : own;
+}
+
+/**
+ * TAI-822: whether a comment is the decisions comment the fix prompt asks for: one line per finding that names the finding by its
+ * title. Every finding must be named, so a comment about something else (a status note, a reply to a person) is not one.
+ */
+export function isDecisionsComment(body: string, findings: readonly Pick<ReviewFinding, "title">[]): boolean {
+    const squash = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+    const lines = body.split("\n").map(squash).filter((l) => l !== "");
+    return findings.length > 0 && findings.every((f) => {
+        const title = squash(f.title);
+        return title !== "" && lines.some((l) => l.includes(title));
+    });
 }
 
 /** How many decisions the reviewer's own account has cast since the PR's last push. A decision from this run is one more than before it. */
@@ -186,7 +200,7 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                 // TAI-800: what the checkout already held unpushed, so only the run's own commits count.
                 const had = deps.unpushed ? await deps.unpushed(task, prUrl) : [];
                 // TAI-814: the run's own comments before the fix, so only a comment this fix run posted counts as its decisions.
-                const commentsBefore = deps.ownComments ? await deps.ownComments(task, prUrl) : 0;
+                const commentsBefore = deps.ownComments ? await deps.ownComments(task, prUrl, open) : 0;
                 const fixed = await deps.fix(task, prUrl, open, round);
                 if (!fixed.ok) return await say(`The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`, fixed.summary, "read the PR comments and finish the decisions by hand.");
                 // TAI-799: a commit that never reached the PR is not a decision: the review would approve the old head and the fix would be lost.
@@ -200,7 +214,7 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
                     );
                 }
                 // TAI-814: a fix run that could not post its decision comment still ends "ok"; the merge would then leave no decisions on the PR.
-                if (deps.ownComments && (await deps.ownComments(task, prUrl)) <= commentsBefore) {
+                if (deps.ownComments && (await deps.ownComments(task, prUrl, open)) <= commentsBefore) {
                     const lastWords = fixed.summary.trim() ? ` The fix run's last words: ${fixed.summary.trim().slice(0, 400)}` : "";
                     return await say(
                         `The PR is open: ${prUrl}. Review round ${round} of ${deps.rounds} left ${open.length} Suggestion or Nitpick finding${open.length === 1 ? "" : "s"}.`,

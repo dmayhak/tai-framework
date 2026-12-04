@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import type { PullRequestActivity } from "../git/interface.js";
 import type { ReviewFinding, ReviewFindings } from "../git/review-findings.js";
-import { runYolo, reviewDecisionOnHead, ownDecisionCount, yoloHandoff, type ReviewDecision, type YoloDeps } from "./dev-yolo.js";
+import { runYolo, reviewDecisionOnHead, ownDecisionCount, isDecisionsComment, yoloHandoff, type ReviewDecision, type YoloDeps } from "./dev-yolo.js";
 import { runDevTask, type DevTask, type RunDevTasksDeps } from "./do-dev-tasks.js";
 import { mkdtemp, rm, writeFile, chmod } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -672,5 +672,24 @@ describe("a run that ends on a usage limit (TAI-706)", () => {
         const clean = await runWith('echo "done"');
         assert.equal(clean.ok, true);
         assert.equal(clean.limit, undefined);
+    });
+});
+
+describe("isDecisionsComment (TAI-822)", () => {
+    const titles = [{ title: "Race in the lock" }, { title: "Missing test" }];
+
+    it("takes a comment with a line naming each finding, whatever its case or spacing", () => {
+        assert.equal(isDecisionsComment("race  in the LOCK: fixed in abc1234\nMissing test: new ticket TAI-9", titles), true);
+    });
+
+    it("refuses a comment that names only some of the findings, or none", () => {
+        assert.equal(isDecisionsComment("Race in the lock: fixed in abc1234", titles), false);
+        assert.equal(isDecisionsComment("Handoff: stopped, see the ticket", titles), false);
+        assert.equal(isDecisionsComment("", titles), false);
+    });
+
+    it("refuses when there is no finding to decide, and when a title is empty", () => {
+        assert.equal(isDecisionsComment("anything", []), false);
+        assert.equal(isDecisionsComment("anything", [{ title: "  " }]), false);
     });
 });
