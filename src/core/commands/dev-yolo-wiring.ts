@@ -14,7 +14,7 @@ import { acceptanceCriteria } from "../storage/verification.js";
 import { parseReviewFindings, sameCommitHash } from "../git/review-findings.js";
 import { buildConflictPrompt, buildDevPrompt, buildFixPrompt, buildReviewerPrompt, buildVerifyPrompt, runHeadlessClaude, type HeadlessRunOptions, type HeadlessRunResult } from "./headless-claude.js";
 import { findOpenPullRequest, listOpenPullRequests, titleNamesKey, type DevTask, type DevTaskOutcome } from "./do-dev-tasks.js";
-import { runYolo, reviewDecisionOnHead, ownDecisionCount, type YoloDeps } from "./dev-yolo.js";
+import { runYolo, reviewDecisionOnHead, ownDecisionCount, isDecisionsComment, type YoloDeps } from "./dev-yolo.js";
 import { yoloStopReasons } from "./yolo-checks.js";
 import { finishApproved } from "./dev-yolo-finish.js";
 import { checkoutPosition, resumeBranchFor, unpushedCommits, unpushedOnCheckout } from "./dev-tasks-git.js";
@@ -112,6 +112,11 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
     const handoff = pausedAwareHandoff(w.limitLatch, w.handoff, () => checkoutPosition(w.cwd), w.byService === true);
     // The PR is listed once per ticket; every later read of it is by id, and the head is always read the same way.
     const found = new Map<string, PullRequestRef>();
+    let account: Promise<string> | undefined;
+    const ownAccount = (): Promise<string> => (account ??= w.gitHost.getCurrentUser().then(
+        (u) => String(u.id).toLowerCase(),
+        (e: unknown) => ((account = undefined), Promise.reject(e)),
+    ));
     const pullRequest = async (task: DevTask): Promise<PullRequestRef> => {
         const known = found.get(task.issue.key);
         if (known) return known;
@@ -189,11 +194,12 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
         },
         unpushedOnCheckout: () => unpushedOnCheckout(w.cwd),
         unpushed: async (task) => unpushedCommits(w.cwd, (await pullRequest(task)).sourceBranch),
-        // TAI-814: the comments the run's own account (the building run's, not the reviewer's) has on the PR.
-        ownComments: async (task) => {
+        // TAI-814, TAI-822: the decisions comments the run's own account (the building run's, not the reviewer's) has on the PR. The
+        // account is read once, not on each count; the comments are read each time, since the count is of what was posted since.
+        ownComments: async (task, _prUrl, findings) => {
             const pr = await pullRequest(task);
-            const me = String((await w.gitHost.getCurrentUser()).id).toLowerCase();
-            return (await w.gitHost.listPullRequestComments(pr.repo, pr.id)).filter((c) => String(c.author.id).toLowerCase() === me).length;
+            const me = await ownAccount();
+            return (await w.gitHost.listPullRequestComments(pr.repo, pr.id)).filter((c) => String(c.author.id).toLowerCase() === me && isDecisionsComment(c.body, findings)).length;
         },
         head: async (task) => liveHead(await pullRequest(task)),
         handoff,

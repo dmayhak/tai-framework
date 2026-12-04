@@ -2,6 +2,15 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 180 (2026-12-04)
+
+**TAI-822 (Dev TAI-823): the fix-round decisions check matches the decisions comment, not any comment.** Left over from the PR 72 review (TAI-814): the check counted any new comment from the run's own account, so an unrelated comment would satisfy it even if the decisions comment was refused, and it read the account on each of its two counts per fix round.
+
+* `isDecisionsComment` (`dev-yolo.ts`) says a comment is the decisions the fix prompt asks for when each finding's title appears on a line of it, ignoring case and spacing. `YoloDeps.ownComments` now takes the findings and counts only own comments of that shape; the before and after counts in `runYolo` pass the same findings.
+* `dev-yolo-wiring.ts` reads the run's account once and keeps it; a failed read is not kept. The PR was already found once per ticket.
+* A fix run that paraphrases the finding titles in its comment now stops as waiting for a person, with the same post-by-hand next step; the fix prompt still asks for "its title".
+* Tests: the pure check (all findings named, some named, none, no findings, an empty title), a wrong-shape own comment stopping the ticket, a right-shape one carrying on, and one read of the account. The wiring fixture's finding title is now a real one, since a one-letter title matched any comment.
+
 ## rev 179 (2026-12-02)
 
 **TAI-814 (Dev TAI-815): a fix run that could not post its decision comment stops the ticket.** Found in the third unattended run (TAI-805, PR 69), alongside the roster refusal (rev 177): a fix run asked to post one comment with a line per finding had it refused, said so in its Jira hand-off, ended "ok", and the run merged with no decisions on the PR. The same shape as the refused push (rev 173).

@@ -18,6 +18,7 @@ const ME: HumanRef = { id: toHumanId("a@b.co"), displayName: "A", email: "a@b.co
 
 const BOT = { id: "bot", displayName: "Bot" } as unknown as HumanRef;
 const HEAD = "abc1234def";
+const DECISIONS = "Race in the lock: fixed in abc1234";
 
 const REVIEWERS = "| Reviewer | GitHub | Marker |\n| --- | --- | --- |\n| a@b.co | me | |\n| bot@b.co | bot | automated |\n| human@b.co | h | |\n| nologin@b.co | | automated |";
 
@@ -26,12 +27,12 @@ const FINDINGS = (sev: string): string =>
         reviewOf: { repo: "o/r", pr: "7", commit: "abc1234def" },
         overview: "ok",
         coverage: { filesRead: ["a.ts"], commandsRun: [], claimsVerified: [], notChecked: "tests" },
-        findings: sev ? [{ severity: sev, category: "Logic", title: "T", file: "a.ts", issue: "i" }] : [],
+        findings: sev ? [{ severity: sev, category: "Logic", title: "Race in the lock", file: "a.ts", issue: "i" }] : [],
         leaning: "approve",
         leaningReason: "fine",
     });
 
-async function world(run: (w: { wiring: YoloWiring; task: DevTask; handoffs: string[]; prompts: string[] }) => Promise<void>, over: { runClaude?: YoloWiring["runClaude"]; activity?: PullRequestActivity[]; heads?: string[]; reviewerId?: string; before?: PullRequestActivity[]; storyDescription?: string; approved?: boolean; noPr?: boolean; comments?: (read: number) => { author: HumanRef }[]; mergeResult?: { ok: false; reason: string } } = {}): Promise<void> {
+async function world(run: (w: { wiring: YoloWiring; task: DevTask; handoffs: string[]; prompts: string[] }) => Promise<void>, over: { runClaude?: YoloWiring["runClaude"]; activity?: PullRequestActivity[]; heads?: string[]; reviewerId?: string; before?: PullRequestActivity[]; storyDescription?: string; approved?: boolean; noPr?: boolean; comments?: (read: number) => { author: HumanRef; body: string }[]; userReads?: { n: number }; mergeResult?: { ok: false; reason: string } } = {}): Promise<void> {
     const dir = await mkdtemp(path.join(tmpdir(), "tai-yolo-wire-"));
     try {
         const backend = createFilesystemBackend(dir, ME);
@@ -51,9 +52,9 @@ async function world(run: (w: { wiring: YoloWiring; task: DevTask; handoffs: str
             listPullRequests: async () => (over.noPr ? [] : [pr]),
             getPullRequest: async () => ({ ...pr, sourceCommit: heads.shift() ?? HEAD, ...(over.approved ? { reviewers: [{ human: BOT, status: "approved" }] } : {}) }),
             mergePullRequest: async () => over.mergeResult ?? { ok: true, pullRequest: pr },
-            getCurrentUser: async () => ME,
-            // TAI-814: by default the fix run posts its decisions (the second read holds one comment of the run's own account).
-            listPullRequestComments: async () => (over.comments ? over.comments(commentReads++) : commentReads++ === 0 ? [] : [{ author: ME }]),
+            getCurrentUser: async () => (over.userReads && over.userReads.n++, ME),
+            // TAI-814: by default the fix run posts its decisions (the second read holds one decisions comment of the run's own account, naming the finding).
+            listPullRequestComments: async () => (over.comments ? over.comments(commentReads++) : commentReads++ === 0 ? [] : [{ author: ME, body: DECISIONS }]),
             getCommitStatuses: async () => [{ key: "ci", name: "ci", state: "successful" }],
             // The first read is before the reviewer run, the later ones after it.
             listPullRequestActivity: async () =>
@@ -219,7 +220,7 @@ describe("yoloRun wiring (TAI-634)", () => {
                 assert.equal(out.state, "handed-on");
                 assert.equal(fixes.length, 1);
                 assert.match(fixes[0]!, /branch b\)/);
-                assert.match(fixes[0]!, /"title": "T"/);
+                assert.match(fixes[0]!, /"title": "Race in the lock"/);
                 // The wiring's four rounds, minus the one just reviewed (TAI-739).
                 assert.match(fixes[0]!, /3 review rounds are left/);
             },
@@ -250,16 +251,31 @@ describe("yoloRun wiring (TAI-634)", () => {
             );
 
         it("stops when the run's account has no new comment on the PR after the fix run", () =>
-            fixRun({ comments: () => [{ author: ME }] }, (out, handoffs) => {
+            fixRun({ comments: () => [{ author: ME, body: DECISIONS }] }, (out, handoffs) => {
                 assert.equal(out.state, "waiting");
                 assert.match(handoffs[0]!, /the decisions were not posted/);
             }));
 
         it("counts only the run's own account: a comment from someone else is not the decisions", () =>
-            fixRun({ comments: (n) => (n === 0 ? [{ author: ME }] : [{ author: ME }, { author: BOT }]) }, (out) => assert.equal(out.state, "waiting")));
+            fixRun({ comments: (n) => (n === 0 ? [{ author: ME, body: DECISIONS }] : [{ author: ME, body: DECISIONS }, { author: BOT, body: DECISIONS }]) }, (out) => assert.equal(out.state, "waiting")));
 
         it("carries on when the run's own account posted a comment", () =>
-            fixRun({ comments: (n) => (n === 0 ? [{ author: BOT }] : [{ author: BOT }, { author: ME }]) }, (out) => assert.equal(out.state, "handed-on")));
+            fixRun({ comments: (n) => (n === 0 ? [{ author: BOT, body: DECISIONS }] : [{ author: BOT, body: DECISIONS }, { author: ME, body: DECISIONS }]) }, (out) => assert.equal(out.state, "handed-on")));
+
+        it("stops when the run's own new comment is not the decisions: it does not name the finding (TAI-822)", () =>
+            fixRun({ comments: (n) => (n === 0 ? [] : [{ author: ME, body: "Handoff: stopped, see the ticket" }]) }, (out, handoffs) => {
+                assert.equal(out.state, "waiting");
+                assert.match(handoffs[0]!, /the decisions were not posted/);
+            }));
+
+        it("carries on when the new comment has a line naming the finding among other lines (TAI-822)", () =>
+            fixRun({ comments: (n) => (n === 0 ? [] : [{ author: ME, body: "Decisions for round 1:\nrace in the LOCK: fixed in abc1234" }]) }, (out) => assert.equal(out.state, "handed-on")));
+
+        it("reads the run's account once, however many times it counts comments (TAI-822)", async () => {
+            const userReads = { n: 0 };
+            await fixRun({ userReads }, (out) => assert.equal(out.state, "handed-on"));
+            assert.equal(userReads.n, 1);
+        });
     });
     it("tells the fix run it is the last round, so it pushes nothing, when no review round is left after it (TAI-739)", () => {
         const fixes: string[] = [];
