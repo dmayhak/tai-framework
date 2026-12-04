@@ -560,12 +560,15 @@ describe("the conflict prompt (TAI-733)", () => {
 describe("the reviewer's credentials (TAI-634)", () => {
     it("runEnv leaves the reviewer token out of every run unless that run is given it", () => {
         process.env["TAI_REVIEWER_GITHUB_TOKEN"] = "tok-reviewer-abcdef";
+        process.env["TAI_REVIEWER_BITBUCKET_TOKEN"] = "tok-reviewer-bb";
         try {
             assert.equal(runEnv()["TAI_REVIEWER_GITHUB_TOKEN"], undefined);
+            assert.equal(runEnv()["TAI_REVIEWER_BITBUCKET_TOKEN"], undefined);
             assert.equal(runEnv({ GITHUB_TOKEN: "x" })["GITHUB_TOKEN"], "x");
             assert.equal(runEnv({ TAI_REVIEWER_GITHUB_TOKEN: "given" })["TAI_REVIEWER_GITHUB_TOKEN"], "given");
         } finally {
             delete process.env["TAI_REVIEWER_GITHUB_TOKEN"];
+            delete process.env["TAI_REVIEWER_BITBUCKET_TOKEN"];
         }
     });
 

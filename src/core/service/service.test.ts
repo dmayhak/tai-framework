@@ -69,6 +69,10 @@ describe("preflight (TAI-770 AC-2)", () => {
     it("takes Bitbucket's variables when the git host is not GitHub", () => {
         assert.deepEqual(credentialVariables("git-host", {}), ["BITBUCKET_EMAIL", "BITBUCKET_API_TOKEN"]);
         assert.deepEqual(credentialVariables("merge", { TAI_GIT_HOST: "GitHub" }), ["GITHUB_TOKEN"]);
+        // TAI-824: the reviewer's token variable follows the git host, with the email shared.
+        assert.deepEqual(credentialVariables("reviewer", {}), ["TAI_REVIEWER_BITBUCKET_TOKEN", "TAI_REVIEWER_EMAIL"]);
+        assert.deepEqual(credentialVariables("reviewer", { TAI_GIT_HOST: "bitbucket" }), ["TAI_REVIEWER_BITBUCKET_TOKEN", "TAI_REVIEWER_EMAIL"]);
+        assert.deepEqual(credentialVariables("reviewer", { TAI_GIT_HOST: "GitHub" }), ["TAI_REVIEWER_GITHUB_TOKEN", "TAI_REVIEWER_EMAIL"]);
     });
 
     it("turns the clone's own check into its first reason", () => {

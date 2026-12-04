@@ -2,6 +2,16 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 181 (2026-12-04)
+
+**TAI-824 (Dev TAI-825): DEV-YOLO has an automated reviewer account on a Bitbucket project.** Found while setting up Bob (the Dev bot) on HSA, which is on Bitbucket: the reviewer was GitHub-only, so every HSA ticket would have stopped.
+
+* The reviewer's token variable follows the project's git host: `TAI_REVIEWER_GITHUB_TOKEN` on GitHub (unchanged) and `TAI_REVIEWER_BITBUCKET_TOKEN` on Bitbucket, each with `TAI_REVIEWER_EMAIL`. `REVIEWER_TOKEN_KEYS` and `reviewerHostEnv` (`host-factory.ts`) hold both; the reviewer run and the reviewer's host session are given `GITHUB_TOKEN`, or `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` as a pair, and no session is built from half a credential.
+* `yoloGate` takes the host kind (`YoloWiring.gitHostKind`, GitHub when absent). On Bitbucket it checks the row is listed with the automated marker, the email is not the person's, and the token's account is not the person's; it does not compare a login, since a Bitbucket row has none and the email and token sign in as a pair. GitHub's checks and messages are as before, with the variable named per host.
+* The preflight's reviewer role names the variables for the project's git host, so `service setup` and the closing check say the right ones; `runEnv` keeps both tokens out of every run that is not the reviewer's.
+* A Bitbucket project that had set `TAI_REVIEWER_GITHUB_TOKEN` must rename it: it never worked there.
+* Tests: the helpers, the gate on Bitbucket (clear with no login, the missing-account text, the person's own account, an unlisted email, no marker, GitHub unchanged), the reviewer run's environment, the preflight variables and `runEnv`.
+
 ## rev 180 (2026-12-04)
 
 **TAI-822 (Dev TAI-823): the fix-round decisions check matches the decisions comment, not any comment.** Left over from the PR 72 review (TAI-814): the check counted any new comment from the run's own account, so an unrelated comment would satisfy it even if the decisions comment was refused, and it read the account on each of its two counts per fix round.

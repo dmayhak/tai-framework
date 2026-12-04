@@ -299,7 +299,7 @@ describe("service setup (TAI-771)", () => {
         const f = fake({}, { [CONFIG]: PROJECTS });
         await runServiceSetup(ARGS, f.deps);
         const out = f.said.join("\n");
-        for (const [role, variable] of [["jira", "TAI_JIRA_API_TOKEN"], ["git-host", "BITBUCKET_API_TOKEN"], ["git-host", "GITHUB_TOKEN"], ["reviewer", "TAI_REVIEWER_GITHUB_TOKEN"], ["merge", "BITBUCKET_EMAIL"]] as const) {
+        for (const [role, variable] of [["jira", "TAI_JIRA_API_TOKEN"], ["git-host", "BITBUCKET_API_TOKEN"], ["git-host", "GITHUB_TOKEN"], ["reviewer", "TAI_REVIEWER_BITBUCKET_TOKEN"], ["reviewer", "TAI_REVIEWER_GITHUB_TOKEN"], ["merge", "BITBUCKET_EMAIL"]] as const) {
             assert.match(out, new RegExp(`${role}.*${variable}`), `${role} ${variable}`);
         }
         assert.match(out, /\/svc\/tai\/repo\/\.env/);
@@ -387,7 +387,7 @@ describe("setup end to end over real directories and a local repository, and its
 
     it("runs the Jira-reading check only when the local pieces pass, and reports its first reason", async () => {
         await mkdir(join(dir, "c", ".git"), { recursive: true });
-        const all = "TAI_JIRA_SITE_URL=https://x\nTAI_JIRA_EMAIL=a@b.c\nTAI_JIRA_API_TOKEN=t\nBITBUCKET_EMAIL=a@b.c\nBITBUCKET_API_TOKEN=t\nTAI_REVIEWER_GITHUB_TOKEN=r\nTAI_REVIEWER_EMAIL=r@b.c\n";
+        const all = "TAI_JIRA_SITE_URL=https://x\nTAI_JIRA_EMAIL=a@b.c\nTAI_JIRA_API_TOKEN=t\nBITBUCKET_EMAIL=a@b.c\nBITBUCKET_API_TOKEN=t\nTAI_REVIEWER_BITBUCKET_TOKEN=r\nTAI_REVIEWER_EMAIL=r@b.c\n";
         await writeFile(join(dir, "c", ".env"), all);
         assert.equal(await setupStillMissing(join(dir, "c"), {}, async () => ({ ok: true, reasons: [] })), null);
         assert.equal(await setupStillMissing(join(dir, "c"), {}, async () => ({ ok: false, reasons: ["the attestation is missing", "x"] })), "the attestation is missing");
