@@ -12,6 +12,7 @@
 
 import { detectUsageLimit, FINISHED_RUN_TAIL_LINES, limitMention, type UsageLimit } from "./usage-limit.js";
 import { spawn } from "node:child_process";
+import { REVIEWER_TOKEN_KEYS } from "../git/host-factory.js";
 
 /** Minutes a run may take, from `TAI_DEV_RUN_TIMEOUT_MIN` (default 45). A value that is not a positive number is refused, not guessed. */
 export function devRunTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
@@ -91,7 +92,7 @@ function dataRule(except = ""): string {
 }
 
 /** The environment variables only the reviewer run may have: the other runs have a shell and read text that may try to instruct them. */
-const REVIEWER_ONLY_ENV = ["TAI_REVIEWER_GITHUB_TOKEN"];
+const REVIEWER_ONLY_ENV = Object.values(REVIEWER_TOKEN_KEYS);
 
 /**
  * What the reviewer is told about the Story's acceptance criteria (TAI-691). With criteria: check the diff against each and make an unmet one a

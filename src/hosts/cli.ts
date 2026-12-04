@@ -143,7 +143,7 @@ import { signOffRowNote } from "../core/storage/sign-off-provenance.js";
 import { reviewDecisionComment, signOffComment, stampComment, type ActingPersona } from "../core/storage/stamp.js";
 import { PersonaPermissionError } from "../core/persona/scoped-work-tracker.js";
 import { PersonaScopedGitHost } from "../core/persona/scoped-git-host.js";
-import { createGitHostSession, hasGitHostCredentials, resolveGitHostKind, selfReviewAllowed, type GitHostSession } from "../core/git/host-factory.js";
+import { createGitHostSession, hasGitHostCredentials, resolveGitHostKind, REVIEWER_TOKEN_KEYS, reviewerHostEnv, selfReviewAllowed, type GitHostSession } from "../core/git/host-factory.js";
 import { detectGitRemote } from "../core/commands/discovery.js";
 import { toPullRequestId, toRepoId, type GitHost, type GitMutationResult, type PullRequestComment, type PullRequestRef, type RepoId } from "../core/git/interface.js";
 import { loadPrReviewers, isEligibleReviewer, githubReviewers, reviewersNotRequested, type PrReviewer } from "../core/git/pr-reviewers.js";
@@ -2646,6 +2646,8 @@ async function main(): Promise<void> {
         const limitLatch = new UsageLimitLatch();
         // TAI-706: whether each ticket was paused on a limit; the lifetime of each answer is documented on PauseReads.
         const pauses = new PauseReads(async (key) => wasPausedOnLimit(config.backend.workTracker, key, await checkoutPosition(process.cwd())));
+        const reviewerKind = await currentGitHostKind();
+        const reviewerEnv = reviewerHostEnv(reviewerKind, process.env[REVIEWER_TOKEN_KEYS[reviewerKind]], process.env["TAI_REVIEWER_EMAIL"]);
         const yoloWiring = yolo
             ? {
                   gitHost: gitDeps.gitHost,
@@ -2665,10 +2667,10 @@ async function main(): Promise<void> {
                   timeoutMs,
                   rounds: Number(await readSettingValue(config.backend.docStore, config.spaceKey, config.currentHuman?.email ?? null, "review-rounds")),
                   checkConfigured,
-                  reviewer: { token: process.env["TAI_REVIEWER_GITHUB_TOKEN"], email: process.env["TAI_REVIEWER_EMAIL"] },
-                  reviewerHost: process.env["TAI_REVIEWER_GITHUB_TOKEN"]
-                      ? createGitHostSession(await currentGitHostKind(), { ...process.env, GITHUB_TOKEN: process.env["TAI_REVIEWER_GITHUB_TOKEN"] }, process.env["TAI_REVIEWER_EMAIL"]).backend.gitHost
-                      : null,
+                  // TAI-824: the reviewer's token variable and the way its account is signed in depend on the project's git host.
+                  gitHostKind: reviewerKind,
+                  reviewer: { token: process.env[REVIEWER_TOKEN_KEYS[reviewerKind]], email: process.env["TAI_REVIEWER_EMAIL"] },
+                  reviewerHost: reviewerEnv ? createGitHostSession(reviewerKind, { ...process.env, ...reviewerEnv }, process.env["TAI_REVIEWER_EMAIL"]).backend.gitHost : null,
                   handoff: async (key: string, body: string) => {
                       await postIssueComment(config.backend.workTracker, key as IssueKey, stampComment(body, developer));
                   },

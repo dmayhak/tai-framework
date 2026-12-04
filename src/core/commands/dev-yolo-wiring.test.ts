@@ -118,6 +118,37 @@ describe("yoloGate reviewer login (TAI-634)", () => {
         }));
 });
 
+describe("yoloGate on Bitbucket (TAI-824)", () => {
+    const bitbucket = (wiring: YoloWiring, reviewer: YoloWiring["reviewer"] = { token: "tok-bb", email: "nologin@b.co" }): YoloWiring => ({ ...wiring, gitHostKind: "bitbucket", reviewer });
+
+    it("is clear for a listed automated reviewer with no GitHub login, a different account from the person's", () =>
+        world(async ({ wiring, task }) => {
+            assert.deepEqual(await yoloGate(bitbucket(wiring))(task), []);
+        }));
+
+    it("names the Bitbucket variables when no reviewer account is configured", () =>
+        world(async ({ wiring, task }) => {
+            const reasons = (await yoloGate(bitbucket(wiring, { token: undefined, email: undefined }))(task)).join("\n");
+            assert.match(reasons, /set TAI_REVIEWER_BITBUCKET_TOKEN and TAI_REVIEWER_EMAIL/);
+            assert.doesNotMatch(reasons, /GITHUB/);
+        }));
+
+    it("still stops for a token that is the person's own account, an email not on the page, and a row without the marker", () =>
+        world(async ({ wiring, task }) => {
+            const asMe = { ...bitbucket(wiring), reviewerHost: { getCurrentUser: async () => ME } };
+            assert.match((await yoloGate(asMe)(task)).join("\n"), /TAI_REVIEWER_BITBUCKET_TOKEN belongs to your own account/);
+            assert.match((await yoloGate(bitbucket(wiring, { token: "t", email: "ghost@b.co" }))(task)).join("\n"), /ghost@b.co is not on the PR Reviewers page/);
+            assert.match((await yoloGate(bitbucket(wiring, { token: "t", email: "human@b.co" }))(task)).join("\n"), /without the automated marker/);
+        }));
+
+    it("leaves GitHub as it was: the login is still required and compared", () =>
+        world(async ({ wiring, task }) => {
+            const github = { ...wiring, gitHostKind: "github" as const, reviewer: { token: "t", email: "nologin@b.co" } };
+            assert.match((await yoloGate(github)(task)).join("\n"), /no GitHub login on PR Reviewers/);
+            assert.match((await yoloGate({ ...wiring, gitHostKind: "github", reviewer: { token: undefined, email: undefined } })(task)).join("\n"), /set TAI_REVIEWER_GITHUB_TOKEN and TAI_REVIEWER_EMAIL/);
+        }));
+});
+
 describe("yoloRun wiring (TAI-634)", () => {
     it("runs the reviewer with its own credentials and reads the findings it left", () => {
         const seen: { prompt: string; env?: Readonly<Record<string, string>> }[] = [];
@@ -129,6 +160,24 @@ describe("yoloRun wiring (TAI-634)", () => {
                 const reviewer = seen.find((s) => /automated Code Reviewer/.test(s.prompt))!;
                 assert.deepEqual(reviewer.env, { GITHUB_TOKEN: "tok-reviewer-123" });
                 assert.equal(seen.find((s) => /You are working Jira ticket/.test(s.prompt))!.env, undefined);
+            },
+            {
+                runClaude: async (prompt, options) => {
+                    seen.push({ prompt, ...(options.env ? { env: options.env } : {}) });
+                    const file = /to (\S+findings\.json)/.exec(prompt)?.[1];
+                    if (file) await writeFile(file, FINDINGS(""));
+                    return { ok: true, summary: "" };
+                },
+            }
+        );
+    });
+
+    it("runs the Bitbucket reviewer as its own email and token pair (TAI-824)", () => {
+        const seen: { prompt: string; env?: Readonly<Record<string, string>> }[] = [];
+        return world(
+            async ({ wiring, task }) => {
+                await yoloRun({ ...wiring, gitHostKind: "bitbucket", reviewer: { token: "tok-bb", email: "bot@b.co" }, afterApproved: async () => ({ state: "handed-on", note: "merged" }) })(task);
+                assert.deepEqual(seen.find((s) => /automated Code Reviewer/.test(s.prompt))!.env, { BITBUCKET_EMAIL: "bot@b.co", BITBUCKET_API_TOKEN: "tok-bb" });
             },
             {
                 runClaude: async (prompt, options) => {

@@ -9,6 +9,7 @@
 
 import { realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { REVIEWER_TOKEN_KEYS } from "../git/host-factory.js";
 
 export type CredentialRole = "jira" | "git-host" | "reviewer" | "merge";
 
@@ -30,7 +31,7 @@ export function credentialVariables(role: CredentialRole, env: Env): readonly st
         case "merge":
             return (env["TAI_GIT_HOST"] ?? "").trim().toLowerCase() === "github" ? ["GITHUB_TOKEN"] : ["BITBUCKET_EMAIL", "BITBUCKET_API_TOKEN"];
         case "reviewer":
-            return ["TAI_REVIEWER_GITHUB_TOKEN", "TAI_REVIEWER_EMAIL"];
+            return [REVIEWER_TOKEN_KEYS[(env["TAI_GIT_HOST"] ?? "").trim().toLowerCase() === "github" ? "github" : "bitbucket"], "TAI_REVIEWER_EMAIL"];
     }
 }
 
