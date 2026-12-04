@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 181 (2026-12-04)
+
+**TAI-650 (Dev TAI-651): two Dev subtasks on one Story share one branch and PR.** From the PR 19 review: a PR title names one Dev key, so `findOpenPullRequest` for a second Dev subtask of the same Story found no PR and the ticket was failed "no open PR" though its work landed in the Story's PR. Decision: match on the Story key too (not hold the second until the first merges).
+
+* `findOpenPullRequest` takes an optional `storyKey`: the PR naming the Dev key wins, else the open PR naming the Story. The post-run lookups (`inspect`, the usage-limit stage, the DEV-YOLO `findPullRequest` and PR location) pass it; the pre-run "already has an open PR" check does not change.
+* Test: a second Dev subtask finds the Story's PR, its own key still wins, other Stories and no `storyKey` find nothing.
+
 ## rev 180 (2026-12-04)
 
 **TAI-822 (Dev TAI-823): the fix-round decisions check matches the decisions comment, not any comment.** Left over from the PR 72 review (TAI-814): the check counted any new comment from the run's own account, so an unrelated comment would satisfy it even if the decisions comment was refused, and it read the account on each of its two counts per fix round.

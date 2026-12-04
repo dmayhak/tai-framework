@@ -93,9 +93,12 @@ function sameAccount(a: { readonly id: unknown }, b: { readonly id: unknown }): 
 
 async function locate(w: YoloWiring, task: DevTask): Promise<PullRequestRef | null> {
     const listed = await listOpenPullRequests(w.gitHost, w.repos);
-    for (const prs of listed.values()) {
-        const pr = prs.find((p) => titleNamesKey(p.title, task.issue.key));
-        if (pr) return pr;
+    // TAI-650: the Dev key first, then the Story's PR (a second Dev subtask lands on the Story's branch and PR).
+    for (const key of [task.issue.key, task.parent.key]) {
+        for (const prs of listed.values()) {
+            const pr = prs.find((p) => titleNamesKey(p.title, key));
+            if (pr) return pr;
+        }
     }
     return null;
 }
@@ -137,10 +140,10 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
             const paused = await (w.pausedOnLimit ?? readPause)(task.issue.key);
             const resumeBranch = await resumeBranchFor(w.cwd, task.parent.key, paused);
             // A limit that ends the build run is recorded with whether the PR is already open, since a later run does not continue such a ticket.
-            const stage = () => buildStageAfterLimit(() => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured }));
+            const stage = () => buildStageAfterLimit(() => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured, storyKey: task.parent.key }));
             return run(stage)(buildDevPrompt(task.issue.key, w.cli, resumeBranch), { cwd: w.cwd, timeoutMs: w.timeoutMs });
         },
-        findPullRequest: (task) => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured }),
+        findPullRequest: (task) => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured, storyKey: task.parent.key }),
         review: async (task) => {
             const pr = await pullRequest(task);
             const headBefore = await liveHead(pr);

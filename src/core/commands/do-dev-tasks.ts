@@ -48,11 +48,14 @@ export async function findOpenPullRequest(
     gitHost: Pick<GitHost, "listPullRequests" | "getCommitStatuses">,
     repos: readonly RepoId[],
     key: string,
-    options: { readonly checkConfigured: boolean; readonly listed?: OpenPullRequests }
+    options: { readonly checkConfigured: boolean; readonly listed?: OpenPullRequests; readonly storyKey?: string }
 ): Promise<{ readonly prUrl: string | null; readonly checkRecorded: boolean | null }> {
     const listed = options.listed ?? (await listOpenPullRequests(gitHost, repos));
-    for (const [repo, prs] of listed) {
-        const open = prs.find((pr) => titleNamesKey(pr.title, key));
+    // TAI-650: a Story's branch carries all its Dev subtasks and a PR title names one of them, so when no PR names this Dev
+    // key, the open PR that names the Story is this ticket's PR: its work landed there.
+    const keys = options.storyKey && options.storyKey !== key ? [key, options.storyKey] : [key];
+    const hits = keys.flatMap((k) => [...listed].map(([repo, prs]) => ({ repo, open: prs.find((pr) => titleNamesKey(pr.title, k)) })));
+    for (const { repo, open } of hits) {
         if (!open) continue;
         const statuses = options.checkConfigured ? await gitHost.getCommitStatuses(repo, open.sourceCommit) : null;
         return { prUrl: open.url, checkRecorded: statuses === null ? null : statuses.some((st) => st.key === CHECK_STATUS_KEY) };
