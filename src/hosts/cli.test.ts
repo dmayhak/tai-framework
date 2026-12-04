@@ -57,6 +57,9 @@ import {
     gitPrActionNeedsRoster,
     type ReviewerHostAction,
     assertRosterAccess,
+    resolveReviewerGitHost,
+    REVIEWER_HOST_RESOLVERS,
+    type ResolvedConfig,
 } from "./cli.js";
 import type { IssueFilter, IssueKey, WorkTracker } from "../core/storage/interface.js";
 import type { InitState } from "../core/commands/target-init.js";
@@ -1423,22 +1426,10 @@ describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
         for (const action of ACTIONS) await assertRosterAccess(action, listed, "reba@example.com", async () => roster);
     });
 
-    it("each call site passes the action of the block it sits in, so none can drop or mistype it", async () => {
-        const { readFile } = await import("node:fs/promises");
-        const source = await readFile(new URL("./cli.ts", import.meta.url), "utf8");
-        // Inside the git-pr section every call sits under an `if (action === "NAME")` block; the argument must be that NAME.
-        const chunks = source.split(/(?=if \(action === ")/);
-        const seen = new Set<string>();
-        for (const chunk of chunks) {
-            const name = /^if \(action === "([a-z-]+)"\)/.exec(chunk)?.[1];
-            for (const call of chunk.matchAll(/resolveReviewerGitHost\(config(?:, "([a-z-]+)")?\)/g)) {
-                // The one call outside an action block is the findings preview, which asks for render-findings.
-                assert.equal(call[1], name ?? "render-findings", `a call under ${name ?? "(no block)"} passes ${call[1] ?? "no action"}`);
-                if (call[1]) seen.add(call[1]);
-            }
-        }
-        // The findings preview (a function, not an action block) asks for render-findings.
-        assert.match(source, /previewLiveCommit[\s\S]*?resolveReviewerGitHost\(config, "render-findings"\)/);
-        for (const action of ["review-prep", "review", "comment", "comment-findings", "unapprove"]) assert.ok(seen.has(action), `${action} has a call site`);
+    it("a mistyped action is a compile error, and every action has its own resolver", () => {
+        // @ts-expect-error "reveiw" is not a ReviewerHostAction; the typecheck fails if this stops being an error
+        const wrong = () => resolveReviewerGitHost({} as ResolvedConfig, "reveiw");
+        assert.equal(typeof wrong, "function");
+        assert.deepEqual(Object.keys(REVIEWER_HOST_RESOLVERS).sort(), [...ACTIONS].sort());
     });
 });

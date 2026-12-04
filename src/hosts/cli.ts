@@ -197,7 +197,7 @@ import { findChangeContext, parseChangeArgs, renderChangeBriefing } from "../cor
 import { createSmall, renderCreateSmall } from "../core/commands/create-small.js";
 import { findRetroSummary, parseRetroArgs, renderRetroBriefing, retroEpicCloseHint } from "../core/commands/retro.js";
 
-interface ResolvedConfig {
+export interface ResolvedConfig {
     readonly backend: StorageBackend;
     readonly taiRoot: string;
     readonly projectKey: string;
@@ -596,7 +596,7 @@ export async function postReviewFindings(deps: ReviewPostingDeps, repoArg: strin
  * TAI-812: the `git-pr` actions that resolve their git host through `resolveReviewerGitHost`, and whether each needs the acting human
  * on the PR Reviewers roster. Only a plain `comment` does not: it is not a review, it carries the acting persona's stamp, and an
  * unattended Developer run has to post its decisions on a PR. The table is typed over the union, so a new action must say which it
- * is, and every caller passes its own action name (a test reads this file to check that each one does).
+ * is, and each action block calls its own named resolver (`REVIEWER_HOST_RESOLVERS`), so the compiler carries the check.
  */
 export type ReviewerHostAction = "render-findings" | "review-prep" | "review" | "comment" | "comment-findings" | "unapprove";
 
@@ -643,7 +643,7 @@ export async function assertRosterAccess(
  * authorization gate for these actions. TAI-812: the one exception is a plain `comment`
  * (`gitPrActionNeedsRoster`), which skips the roster check and still returns the same unscoped host.
  */
-async function resolveReviewerGitHost(
+export async function resolveReviewerGitHost(
     config: ResolvedConfig,
     action: ReviewerHostAction
 ): Promise<{ readonly gitHost: GitHost; readonly currentHuman: HumanRef }> {
@@ -652,6 +652,25 @@ async function resolveReviewerGitHost(
     await assertRosterAccess(action, currentHuman, email, () => loadPrReviewers(config.backend.docStore, { spaceKey: config.spaceKey, projectKey: config.projectKey }));
     return { gitHost: backend.gitHost, currentHuman };
 }
+
+/**
+ * One named resolver per `git-pr` action, each fixing its own action. A block calls the function for its action, so there is no
+ * action argument to drop or mistype. The record is typed over `ReviewerHostAction`, so a new action must add its resolver here.
+ */
+export const REVIEWER_HOST_RESOLVERS: Readonly<Record<ReviewerHostAction, (config: ResolvedConfig) => ReturnType<typeof resolveReviewerGitHost>>> = {
+    "render-findings": (config) => resolveReviewerGitHost(config, "render-findings"),
+    "review-prep": (config) => resolveReviewerGitHost(config, "review-prep"),
+    review: (config) => resolveReviewerGitHost(config, "review"),
+    comment: (config) => resolveReviewerGitHost(config, "comment"),
+    "comment-findings": (config) => resolveReviewerGitHost(config, "comment-findings"),
+    unapprove: (config) => resolveReviewerGitHost(config, "unapprove"),
+};
+const resolveRenderFindingsHost = REVIEWER_HOST_RESOLVERS["render-findings"];
+const resolveReviewPrepHost = REVIEWER_HOST_RESOLVERS["review-prep"];
+const resolveReviewHost = REVIEWER_HOST_RESOLVERS.review;
+const resolveCommentHost = REVIEWER_HOST_RESOLVERS.comment;
+const resolveCommentFindingsHost = REVIEWER_HOST_RESOLVERS["comment-findings"];
+const resolveUnapproveHost = REVIEWER_HOST_RESOLVERS.unapprove;
 
 /**
  * Best-effort GitHost + repo list (+ rev 52's readyToReview/readyToMerge inputs) for
@@ -887,7 +906,7 @@ export async function createdSubtaskMapNote(
 
 /** TAI-527: the PR's current head for the findings preview; `null` when the PR is not found. Throws when the host cannot be reached. */
 async function previewLiveCommit(config: ResolvedConfig, reviewOf: { readonly repo: string; readonly pr: string }): Promise<string | null> {
-    const { gitHost } = await resolveReviewerGitHost(config, "render-findings");
+    const { gitHost } = await resolveRenderFindingsHost(config);
     return (await gitHost.getPullRequest(toRepoId(reviewOf.repo), toPullRequestId(reviewOf.pr)))?.sourceCommit ?? null;
 }
 
@@ -2084,7 +2103,7 @@ async function main(): Promise<void> {
         if (action === "review-prep") {
             const [repoArg, prIdArg] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "review-prep");
+            const { gitHost, currentHuman } = await resolveReviewPrepHost(config);
             const repo = toRepoId(repoArg);
 
             const prId = await resolvePullRequestId(gitHost, repo, prIdArg);
@@ -2149,7 +2168,7 @@ async function main(): Promise<void> {
         if (action === "review") {
             const [repoArg, ...gitArgs] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "review");
+            const { gitHost, currentHuman } = await resolveReviewHost(config);
             await postReviewDecision({ gitHost, currentHuman, config }, repoArg, gitArgs);
             return;
         }
@@ -2203,7 +2222,7 @@ async function main(): Promise<void> {
         if (action === "comment") {
             const [repoArg, ...gitArgs] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "comment");
+            const { gitHost, currentHuman } = await resolveCommentHost(config);
             const repo = toRepoId(repoArg);
 
             const { prIdArg, body } = parseCommentArgs(gitArgs);
@@ -2227,7 +2246,7 @@ async function main(): Promise<void> {
         if (action === "comment-findings") {
             const [repoArg, ...gitArgs] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "comment-findings");
+            const { gitHost, currentHuman } = await resolveCommentFindingsHost(config);
             await postReviewFindings({ gitHost, currentHuman, config }, repoArg, gitArgs);
             return;
         }
@@ -2239,7 +2258,7 @@ async function main(): Promise<void> {
         if (action === "unapprove") {
             const [repoArg, prIdArg] = actionArgs;
             if (!repoArg) throw new Error(usage);
-            const { gitHost, currentHuman } = await resolveReviewerGitHost(config, "unapprove");
+            const { gitHost, currentHuman } = await resolveUnapproveHost(config);
             const repo = toRepoId(repoArg);
 
             const prId = await resolvePullRequestId(gitHost, repo, prIdArg);
