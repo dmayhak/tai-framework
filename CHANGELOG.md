@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 182 (2026-12-04)
+
+**TAI-650 (Dev TAI-651): two Dev subtasks on one Story share one branch and PR.** From the PR 19 review: a PR title names one Dev key, so `findOpenPullRequest` for a second Dev subtask of the same Story found no PR and the ticket was failed "no open PR" though its work landed in the Story's PR. Decision: match on the Story key too (not hold the second until the first merges).
+
+* `findOpenPullRequest` takes an optional `storyKey`: the PR naming the Dev key wins, else the open PR naming the Story. The post-run lookups (`inspect`, the usage-limit stage, the DEV-YOLO `findPullRequest` and PR location) pass it; the pre-run "already has an open PR" check does not change.
+* Test: a second Dev subtask finds the Story's PR, its own key still wins, other Stories and no `storyKey` find nothing.
+* A hit by the Story key shows only that some PR exists for the Story, not that this ticket's work is in it, so a run that added nothing can be reported done with a sibling's PR. This is accepted for now; TAI-828 tracks requiring the PR's head to have moved, and sharing the one lookup between `findOpenPullRequest` and the DEV-YOLO locate.
+
 ## rev 181 (2026-12-04)
 
 **TAI-824 (Dev TAI-825): DEV-YOLO has an automated reviewer account on a Bitbucket project.** Found while setting up Bob (the Dev bot) on HSA, which is on Bitbucket: the reviewer was GitHub-only, so every HSA ticket would have stopped.

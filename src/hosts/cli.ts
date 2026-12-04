@@ -2703,10 +2703,10 @@ async function main(): Promise<void> {
             },
             build: async (task) => {
                 const built = await runHeadlessClaude(buildDevPrompt(task.issue.key, cli, await resumeBranchFor(process.cwd(), task.parent.key, await pauses.forBuild(task.issue.key))), { cwd: process.cwd(), timeoutMs });
-                if (built.limit) limitLatch.hit(built.limit, await buildStageAfterLimit(() => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured })));
+                if (built.limit) limitLatch.hit(built.limit, await buildStageAfterLimit(() => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured, storyKey: task.parent.key })));
                 return built;
             },
-            inspect: (task) => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured }),
+            inspect: (task) => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured, storyKey: task.parent.key }),
             handoff: pausedAwareHandoff(limitLatch, async (key, body) => {
                 await postIssueComment(config.backend.workTracker, key as IssueKey, stampComment(body, developer));
             }, () => checkoutPosition(process.cwd()), pickup === "service"),

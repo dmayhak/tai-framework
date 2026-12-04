@@ -381,6 +381,25 @@ describe("finding a ticket's PR and holding back one that already has it (TAI-63
         assert.equal(titleNamesKey("TAI-5 - TAI-6 - fix the TAI-10 regression", "TAI-6"), true);
     });
 
+    it("TAI-650: a second Dev subtask on a Story finds the Story's PR, which names the first; its own key still wins", async () => {
+        const pr = (title: string, url: string) => ({ title, url, sourceCommit: "abc" }) as never;
+        const gitHost = {
+            listPullRequests: async () => [pr("TAI-1 - TAI-10 - first", "https://pr/story"), pr("TAI-2 - TAI-20 - other story", "https://pr/other")],
+            getCommitStatuses: async () => [],
+        } as never;
+        const repo = "o/r" as never;
+        const opts = { checkConfigured: false, storyKey: "TAI-1" };
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-11", opts), { prUrl: "https://pr/story", checkRecorded: null });
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-10", opts), { prUrl: "https://pr/story", checkRecorded: null });
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-11", { checkConfigured: false }), { prUrl: null, checkRecorded: null }, "no story key, no fallback");
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-30", { checkConfigured: false, storyKey: "TAI-3" }), { prUrl: null, checkRecorded: null });
+        const both = {
+            listPullRequests: async () => [pr("TAI-1 - TAI-10 - first", "https://pr/story"), pr("TAI-1 - TAI-11 - second", "https://pr/second")],
+            getCommitStatuses: async () => [],
+        } as never;
+        assert.equal((await findOpenPullRequest(both, [repo], "TAI-11", opts)).prUrl, "https://pr/second");
+    });
+
     it("returns the PR whose title names the key and whether its commit has a check result", async () => {
         const pr = (title: string, url: string) => ({ title, url, sourceCommit: "abc" }) as never;
         const gitHost = {
