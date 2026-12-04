@@ -1427,6 +1427,8 @@ describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
     });
 
     it("a mistyped action is a compile error, and every action has its own resolver", () => {
+        // The check is the typecheck, not a run: the wrong call is wrapped and never invoked, and the `typeof` assert only keeps
+        // `wrong` in use. Do not delete the directive or the wrapper; without the directive the file stops compiling.
         // @ts-expect-error "reveiw" is not a ReviewerHostAction; the typecheck fails if this stops being an error
         const wrong = () => resolveReviewerGitHost({} as ResolvedConfig, "reveiw");
         assert.equal(typeof wrong, "function");
