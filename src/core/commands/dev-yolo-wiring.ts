@@ -189,6 +189,12 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
         },
         unpushedOnCheckout: () => unpushedOnCheckout(w.cwd),
         unpushed: async (task) => unpushedCommits(w.cwd, (await pullRequest(task)).sourceBranch),
+        // TAI-814: the comments the run's own account (the building run's, not the reviewer's) has on the PR.
+        ownComments: async (task) => {
+            const pr = await pullRequest(task);
+            const me = String((await w.gitHost.getCurrentUser()).id).toLowerCase();
+            return (await w.gitHost.listPullRequestComments(pr.repo, pr.id)).filter((c) => String(c.author.id).toLowerCase() === me).length;
+        },
         head: async (task) => liveHead(await pullRequest(task)),
         handoff,
         ...(w.finish && !w.afterApproved
