@@ -10,6 +10,7 @@ import path from "node:path";
 import type { DocStore, IssueKey, WorkTracker } from "../storage/interface.js";
 import type { GitHost, PullRequestRef, RepoId } from "../git/interface.js";
 import { isEligibleReviewer, loadPrReviewers } from "../git/pr-reviewers.js";
+import { REVIEWER_TOKEN_KEYS, reviewerHostEnv, type GitHostKind } from "../git/host-factory.js";
 import { acceptanceCriteria } from "../storage/verification.js";
 import { parseReviewFindings, sameCommitHash } from "../git/review-findings.js";
 import { buildConflictPrompt, buildDevPrompt, buildFixPrompt, buildReviewerPrompt, buildVerifyPrompt, runHeadlessClaude, type HeadlessRunOptions, type HeadlessRunResult } from "./headless-claude.js";
@@ -47,6 +48,8 @@ export interface YoloWiring {
     readonly reviewer: { readonly token: string | undefined; readonly email: string | undefined };
     /** The git host as the reviewer's own token, so who it is can be asked of the host and not taken from a setting. Null when no token. */
     readonly reviewerHost: Pick<GitHost, "getCurrentUser"> | null;
+    /** The git host of the project (TAI-824): decides the reviewer's token variable and whether its account is matched by a login. GitHub when absent. */
+    readonly gitHostKind?: GitHostKind;
     readonly handoff: (key: string, body: string) => Promise<void>;
     readonly afterApproved?: YoloDeps["afterApproved"];
     /** The merge, verification and close of an approved PR (part 3). Without it, and without `afterApproved`, the run ends at the approval. */
@@ -65,8 +68,10 @@ export interface YoloWiring {
 export function yoloGate(w: YoloWiring): (task: DevTask) => Promise<readonly string[]> {
     return async (task) => {
         const reasons = [...(await yoloStopReasons({ workTracker: w.workTracker, docStore: w.docStore, spaceKey: w.spaceKey, projectKey: w.projectKey, taiDir: w.taiDir, email: w.email, ...(w.oneRun ? { oneRun: true } : {}) }, task))];
+        const kind = w.gitHostKind ?? "github";
+        const tokenVariable = REVIEWER_TOKEN_KEYS[kind];
         if (!w.reviewer.token || !w.reviewer.email || !w.reviewerHost) {
-            reasons.push("no automated reviewer account is configured (set TAI_REVIEWER_GITHUB_TOKEN and TAI_REVIEWER_EMAIL)");
+            reasons.push(`no automated reviewer account is configured (set ${tokenVariable} and TAI_REVIEWER_EMAIL)`);
         } else {
             const listed = await loadPrReviewers(w.docStore, { spaceKey: w.spaceKey, projectKey: w.projectKey, cacheRoot: null });
             const entry = listed.find((r) => r.email?.toLowerCase() === w.reviewer.email!.toLowerCase());
@@ -76,11 +81,15 @@ export function yoloGate(w: YoloWiring): (task: DevTask) => Promise<readonly str
             // The token decides who posts the review, so ask the host whose it is, and compare that with the page and with the person.
             const account = await w.reviewerHost.getCurrentUser();
             const mine = await w.gitHost.getCurrentUser();
-            if (sameAccount(account, mine)) reasons.push("TAI_REVIEWER_GITHUB_TOKEN belongs to your own account, so the reviewer would be you");
-            else if (!entry?.githubLogin) {
-                reasons.push(`${w.reviewer.email} has no GitHub login on PR Reviewers, which is how the reviewer account is recognised`);
-            } else if (entry.githubLogin.toLowerCase() !== String(account.id).toLowerCase()) {
-                reasons.push(`TAI_REVIEWER_GITHUB_TOKEN belongs to ${account.id}, but ${w.reviewer.email} is listed on PR Reviewers as ${entry.githubLogin}`);
+            if (sameAccount(account, mine)) reasons.push(`${tokenVariable} belongs to your own account, so the reviewer would be you`);
+            else if (kind === "github") {
+                // GitHub has no account id that matches an email, so the page names the account's login. Bitbucket signs in with the
+                // reviewer's email and token as a pair, so the email is the account's name and there is no login to compare (TAI-824).
+                if (!entry?.githubLogin) {
+                    reasons.push(`${w.reviewer.email} has no GitHub login on PR Reviewers, which is how the reviewer account is recognised`);
+                } else if (entry.githubLogin.toLowerCase() !== String(account.id).toLowerCase()) {
+                    reasons.push(`${tokenVariable} belongs to ${account.id}, but ${w.reviewer.email} is listed on PR Reviewers as ${entry.githubLogin}`);
+                }
             }
         }
         return reasons;
@@ -161,7 +170,7 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
                     cwd: w.cwd,
                     timeoutMs: w.timeoutMs,
                     // Only the git host identity is the reviewer's; the tracker and page reads stay on the person's own Jira email and token, a pair that matches.
-                    env: { GITHUB_TOKEN: w.reviewer.token! },
+                    env: reviewerHostEnv(w.gitHostKind ?? "github", w.reviewer.token, w.reviewer.email) ?? {},
                 });
                 if (!ran.ok) return { ok: false, reason: `the reviewer run did not finish: ${ran.summary}` };
                 let raw: string;

@@ -20,6 +20,23 @@ export const GIT_HOST_SECRET_KEYS: Record<GitHostKind, readonly string[]> = {
     github: ["GITHUB_TOKEN"],
 };
 
+/** The variable that holds the automated reviewer's own token on each host (TAI-824). Its email is `TAI_REVIEWER_EMAIL` on every host. */
+export const REVIEWER_TOKEN_KEYS: Record<GitHostKind, string> = {
+    bitbucket: "TAI_REVIEWER_BITBUCKET_TOKEN",
+    github: "TAI_REVIEWER_GITHUB_TOKEN",
+};
+
+/**
+ * The environment that makes a git-host session or run act as the automated reviewer's account, laid over the run's own (TAI-824).
+ * GitHub names the account by its token alone. Bitbucket signs in with an email and a token as a pair, so the reviewer's email is
+ * part of it; null when either piece is missing, so no session is built from half a credential.
+ */
+export function reviewerHostEnv(kind: GitHostKind, token: string | undefined, email: string | undefined): Record<string, string> | null {
+    if (!token) return null;
+    if (kind === "github") return { GITHUB_TOKEN: token };
+    return email ? { BITBUCKET_EMAIL: email, BITBUCKET_API_TOKEN: token } : null;
+}
+
 /** Every git-host credential variable, for keeping them out of a check command's environment. */
 export const ALL_GIT_HOST_SECRET_KEYS: readonly string[] = [...GIT_HOST_SECRET_KEYS.bitbucket, ...GIT_HOST_SECRET_KEYS.github, "GH_TOKEN"];
 

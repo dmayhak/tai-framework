@@ -2,12 +2,23 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
-## rev 181 (2026-12-04)
+## rev 182 (2026-12-04)
 
 **TAI-650 (Dev TAI-651): two Dev subtasks on one Story share one branch and PR.** From the PR 19 review: a PR title names one Dev key, so `findOpenPullRequest` for a second Dev subtask of the same Story found no PR and the ticket was failed "no open PR" though its work landed in the Story's PR. Decision: match on the Story key too (not hold the second until the first merges).
 
 * `findOpenPullRequest` takes an optional `storyKey`: the PR naming the Dev key wins, else the open PR naming the Story. The post-run lookups (`inspect`, the usage-limit stage, the DEV-YOLO `findPullRequest` and PR location) pass it; the pre-run "already has an open PR" check does not change.
 * Test: a second Dev subtask finds the Story's PR, its own key still wins, other Stories and no `storyKey` find nothing.
+* A hit by the Story key shows only that some PR exists for the Story, not that this ticket's work is in it, so a run that added nothing can be reported done with a sibling's PR. This is accepted for now; TAI-828 tracks requiring the PR's head to have moved, and sharing the one lookup between `findOpenPullRequest` and the DEV-YOLO locate.
+
+## rev 181 (2026-12-04)
+
+**TAI-824 (Dev TAI-825): DEV-YOLO has an automated reviewer account on a Bitbucket project.** Found while setting up Bob (the Dev bot) on HSA, which is on Bitbucket: the reviewer was GitHub-only, so every HSA ticket would have stopped.
+
+* The reviewer's token variable follows the project's git host: `TAI_REVIEWER_GITHUB_TOKEN` on GitHub (unchanged) and `TAI_REVIEWER_BITBUCKET_TOKEN` on Bitbucket, each with `TAI_REVIEWER_EMAIL`. `REVIEWER_TOKEN_KEYS` and `reviewerHostEnv` (`host-factory.ts`) hold both; the reviewer run and the reviewer's host session are given `GITHUB_TOKEN`, or `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` as a pair, and no session is built from half a credential.
+* `yoloGate` takes the host kind (`YoloWiring.gitHostKind`, GitHub when absent). On Bitbucket it checks the row is listed with the automated marker, the email is not the person's, and the token's account is not the person's; it does not compare a login, since a Bitbucket row has none and the email and token sign in as a pair. GitHub's checks and messages are as before, with the variable named per host.
+* The preflight's reviewer role names the variables for the project's git host, so `service setup` and the closing check say the right ones; `runEnv` keeps both tokens out of every run that is not the reviewer's.
+* A Bitbucket project that had set `TAI_REVIEWER_GITHUB_TOKEN` must rename it: it never worked there.
+* Tests: the helpers, the gate on Bitbucket (clear with no login, the missing-account text, the person's own account, an unlisted email, no marker, GitHub unchanged), the reviewer run's environment, the preflight variables and `runEnv`.
 
 ## rev 180 (2026-12-04)
 
