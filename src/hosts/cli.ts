@@ -177,7 +177,7 @@ import { yoloGate, yoloRun } from "../core/commands/dev-yolo-wiring.js";
 import { join, resolve as resolvePath } from "node:path";
 import { buildRunRules, missingRules, readPermissionFiles, readinessWarning, renderRulesJson, undocumentedCheckGaps } from "../core/commands/build-allow-rules.js";
 import { servicePickupReason, stillToDoReason } from "../core/commands/service-pickup.js";
-import { findDevTasks, onlyRefusal, storyNotInProgress, parseDevTasksArgs, resolveYolo, workDevTasks, renderDevTasksReport, findOpenPullRequest, listOpenPullRequests, titleNamesKey, summarizeWorked, type DevTask, type RunSummary } from "../core/commands/do-dev-tasks.js";
+import { findDevTasks, onlyRefusal, storyNotInProgress, parseDevTasksArgs, resolveYolo, workDevTasks, renderDevTasksReport, findOpenPullRequest, storyPullRequestHead, listOpenPullRequests, titleNamesKey, summarizeWorked, type DevTask, type RunSummary } from "../core/commands/do-dev-tasks.js";
 import { yoloSettingReasons } from "../core/commands/yolo-checks.js";
 import { processIsAlive } from "../core/service/lock.js";
 import { interruptedOrPaused, stopRequestedBy } from "../core/service/state.js";
@@ -2706,7 +2706,8 @@ async function main(): Promise<void> {
                 if (built.limit) limitLatch.hit(built.limit, await buildStageAfterLimit(() => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured, storyKey: task.parent.key })));
                 return built;
             },
-            inspect: (task) => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured, storyKey: task.parent.key }),
+            headBefore: (task) => storyPullRequestHead(gitDeps.gitHost, gitDeps.repos, task.issue.key, task.parent.key),
+            inspect: (task, headBefore) => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured, storyKey: task.parent.key, headBefore }),
             handoff: pausedAwareHandoff(limitLatch, async (key, body) => {
                 await postIssueComment(config.backend.workTracker, key as IssueKey, stampComment(body, developer));
             }, () => checkoutPosition(process.cwd()), pickup === "service"),

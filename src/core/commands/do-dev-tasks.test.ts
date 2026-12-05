@@ -11,7 +11,7 @@ import { createFilesystemBackend } from "../storage/filesystem-backend.js";
 import { toHumanId, type HumanRef, type WorkTracker } from "../storage/interface.js";
 import { DirtyTreeError, PrepareStopError, checkoutPosition, cutOffBranch, resumeBranchFor, prepareCleanDefaultBranch, prepareForTicket } from "./dev-tasks-git.js";
 import { pausedAwareHandoff, pausedHandoff, UsageLimitLatch, wasPausedOnLimit, type UsageLimit } from "./usage-limit.js";
-import { findDevTasks, findOpenPullRequest, listOpenPullRequests, renderDevTasksReport, titleNamesKey, workDevTasks, type DevTask, type DevTaskOutcome, type DevTaskResult, type FoundDevTasks, type RunDevTasksDeps } from "./do-dev-tasks.js";
+import { findDevTasks, findOpenPullRequest, findTicketPullRequest, listOpenPullRequests, renderDevTasksReport, storyPullRequestHead, titleNamesKey, workDevTasks, type DevTask, type DevTaskOutcome, type DevTaskResult, type FoundDevTasks, type RunDevTasksDeps } from "./do-dev-tasks.js";
 import { onlyRefusal, parseDevTasksArgs, resolveYolo, storyNotInProgress, summarizeWorked } from "./do-dev-tasks.js";
 import { buildDevPrompt, cliCommand, devRunTimeoutMs, redactSecrets, runHeadlessClaude, stoppedSummary, stopActiveRuns, stopActiveRunsHard } from "./headless-claude.js";
 
@@ -178,6 +178,21 @@ describe("runDevTasks (TAI-633)", () => {
         assert.match(head, /\nCause: .*\nNext: /);
         assert.equal(tail, "I could not finish.\nThe tests need a fixture I do not have.\n{noformat}", "the output keeps its line breaks, in a no-format block");
         assert.doesNotMatch(body, / \/ /, "never joined into one line");
+    });
+
+    it("TAI-828: a run whose Story-key PR did not move fails saying no work landed, and the head is read before the build", async () => {
+        const order: string[] = [];
+        const d = deps({
+            headBefore: async () => (order.push("before"), "aaa"),
+            build: async () => (order.push("build"), { ok: true, summary: "" }),
+            inspect: async (_t, before) => (order.push(`inspect ${before}`), { prUrl: null, checkRecorded: null, byStoryKey: true, head: "aaa", noWorkLanded: true }),
+        });
+        const r = await runDevTasks([task("TAI-10")], d);
+        const o = r[0]!.outcome as { state: string; reason: string };
+        assert.equal(o.state, "failed");
+        assert.match(o.reason, /no work landed on the Story's open PR/);
+        assert.deepEqual(order, ["before", "build", "inspect aaa"]);
+        assert.match(d.handoffs[0]![1], /no work landed/);
     });
 
     it("a run-on closing text is trimmed and kept apart from the summary line", async () => {
@@ -389,8 +404,8 @@ describe("finding a ticket's PR and holding back one that already has it (TAI-63
         } as never;
         const repo = "o/r" as never;
         const opts = { checkConfigured: false, storyKey: "TAI-1" };
-        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-11", opts), { prUrl: "https://pr/story", checkRecorded: null });
-        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-10", opts), { prUrl: "https://pr/story", checkRecorded: null });
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-11", opts), { prUrl: "https://pr/story", checkRecorded: null, byStoryKey: true, head: "abc" });
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-10", opts), { prUrl: "https://pr/story", checkRecorded: null, head: "abc" });
         assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-11", { checkConfigured: false }), { prUrl: null, checkRecorded: null }, "no story key, no fallback");
         assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-30", { checkConfigured: false, storyKey: "TAI-3" }), { prUrl: null, checkRecorded: null });
         const both = {
@@ -400,6 +415,40 @@ describe("finding a ticket's PR and holding back one that already has it (TAI-63
         assert.equal((await findOpenPullRequest(both, [repo], "TAI-11", opts)).prUrl, "https://pr/second");
     });
 
+    it("TAI-828: a Story-key PR counts only when its head moved; a Dev-key PR is not held to that", async () => {
+        const pr = (title: string, url: string, sourceCommit: string) => ({ title, url, sourceCommit }) as never;
+        const host = (sourceCommit: string) => ({
+            listPullRequests: async () => [pr("TAI-1 - TAI-10 - first", "https://pr/story", sourceCommit)],
+            getCommitStatuses: async () => [],
+        }) as never;
+        const repo = "o/r" as never;
+        const base = { checkConfigured: false, storyKey: "TAI-1" };
+        // a sibling's PR, still at the head it had before the run: nothing landed
+        const same = await findOpenPullRequest(host("aaa"), [repo], "TAI-11", { ...base, headBefore: "aaa" });
+        assert.equal(same.prUrl, null);
+        assert.equal(same.noWorkLanded, true);
+        // its head moved during the run: it counts
+        const moved = await findOpenPullRequest(host("bbb"), [repo], "TAI-11", { ...base, headBefore: "aaa" });
+        assert.equal(moved.prUrl, "https://pr/story");
+        assert.equal(moved.noWorkLanded, undefined);
+        // no PR before the run: one found afterwards is new
+        assert.equal((await findOpenPullRequest(host("bbb"), [repo], "TAI-11", { ...base, headBefore: null })).prUrl, "https://pr/story");
+        // found by the Dev key, the head is not compared
+        assert.equal((await findOpenPullRequest(host("aaa"), [repo], "TAI-10", { ...base, headBefore: "aaa" })).prUrl, "https://pr/story");
+        // the head read before a run: only for a Story-key PR
+        assert.equal(await storyPullRequestHead(host("aaa"), [repo], "TAI-11", "TAI-1"), "aaa");
+        assert.equal(await storyPullRequestHead(host("aaa"), [repo], "TAI-10", "TAI-1"), null);
+    });
+
+    it("TAI-828: findTicketPullRequest tries the Dev key before the Story key and says which one hit", () => {
+        const ref = (title: string) => ({ title }) as never;
+        const listed = new Map([["o/r" as never, [ref("TAI-1 - TAI-10 - a"), ref("TAI-1 - TAI-11 - b")]]]);
+        assert.equal(findTicketPullRequest(listed, "TAI-11", "TAI-1")?.byStoryKey, false);
+        assert.equal(findTicketPullRequest(listed, "TAI-12", "TAI-1")?.byStoryKey, true);
+        assert.equal(findTicketPullRequest(listed, "TAI-12"), null);
+        assert.equal(findTicketPullRequest(listed, "TAI-12", "TAI-2"), null);
+    });
+
     it("returns the PR whose title names the key and whether its commit has a check result", async () => {
         const pr = (title: string, url: string) => ({ title, url, sourceCommit: "abc" }) as never;
         const gitHost = {
@@ -407,14 +456,14 @@ describe("finding a ticket's PR and holding back one that already has it (TAI-63
             getCommitStatuses: async () => [{ key: "tai-check", name: "check", state: "successful" }],
         } as never;
         const repo = "o/r" as never;
-        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-10", { checkConfigured: true }), { prUrl: "https://pr/mine", checkRecorded: true });
-        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-10", { checkConfigured: false }), { prUrl: "https://pr/mine", checkRecorded: null });
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-10", { checkConfigured: true }), { prUrl: "https://pr/mine", checkRecorded: true, head: "abc" });
+        assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-10", { checkConfigured: false }), { prUrl: "https://pr/mine", checkRecorded: null, head: "abc" });
         assert.deepEqual(await findOpenPullRequest(gitHost, [repo], "TAI-11", { checkConfigured: true }), { prUrl: null, checkRecorded: null });
         const ciOnly = {
             listPullRequests: async () => [pr("TAI-1 - TAI-10 - mine", "https://pr/mine")],
             getCommitStatuses: async () => [{ key: "ci/build", name: "build", state: "successful" }],
         } as never;
-        assert.deepEqual(await findOpenPullRequest(ciOnly, [repo], "TAI-10", { checkConfigured: true }), { prUrl: "https://pr/mine", checkRecorded: false }, "another tool's status is not TAI's check");
+        assert.deepEqual(await findOpenPullRequest(ciOnly, [repo], "TAI-10", { checkConfigured: true }), { prUrl: "https://pr/mine", checkRecorded: false, head: "abc" }, "another tool's status is not TAI's check");
     });
 
     it("skips an In Progress ticket whose PR is already open, so the command is safe to run twice", async () => {

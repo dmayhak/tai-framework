@@ -32,7 +32,7 @@ const FINDINGS = (sev: string): string =>
         leaningReason: "fine",
     });
 
-async function world(run: (w: { wiring: YoloWiring; task: DevTask; handoffs: string[]; prompts: string[] }) => Promise<void>, over: { runClaude?: YoloWiring["runClaude"]; activity?: PullRequestActivity[]; heads?: string[]; reviewerId?: string; before?: PullRequestActivity[]; storyDescription?: string; approved?: boolean; noPr?: boolean; comments?: (read: number) => { author: HumanRef; body: string }[]; userReads?: { n: number }; mergeResult?: { ok: false; reason: string } } = {}): Promise<void> {
+async function world(run: (w: { wiring: YoloWiring; task: DevTask; handoffs: string[]; prompts: string[] }) => Promise<void>, over: { runClaude?: YoloWiring["runClaude"]; activity?: PullRequestActivity[]; heads?: string[]; reviewerId?: string; before?: PullRequestActivity[]; storyDescription?: string; approved?: boolean; noPr?: boolean; storyTitle?: boolean; listHeads?: string[]; comments?: (read: number) => { author: HumanRef; body: string }[]; userReads?: { n: number }; mergeResult?: { ok: false; reason: string } } = {}): Promise<void> {
     const dir = await mkdtemp(path.join(tmpdir(), "tai-yolo-wire-"));
     try {
         const backend = createFilesystemBackend(dir, ME);
@@ -44,12 +44,12 @@ async function world(run: (w: { wiring: YoloWiring; task: DevTask; handoffs: str
         const ctx = { docStore: backend.docStore, spaceKey: "TAIT", email: "a@b.co", aiSession: false };
         await changeAdmin(ctx, "add", "a@b.co");
         await setSetting({ ...ctx, attest: (e, k, v) => recordAttestation(taiDir, e, k, v) }, "dev-yolo", "true");
-        const pr = { id: 7, repo: "o/r", title: `${story.key} - ${dev.key} - x`, sourceBranch: "b", destinationBranch: "main", sourceCommit: HEAD, state: "open", reviewers: [], url: "https://pr/7" };
+        const pr = { id: 7, repo: "o/r", title: over.storyTitle ? `${story.key} - ${story.key}0 - sibling` : `${story.key} - ${dev.key} - x`, sourceBranch: "b", destinationBranch: "main", sourceCommit: HEAD, state: "open", reviewers: [], url: "https://pr/7" };
         const heads = [...(over.heads ?? [])];
         let activityReads = 0;
         let commentReads = 0;
         const gitHost = {
-            listPullRequests: async () => (over.noPr ? [] : [pr]),
+            listPullRequests: async () => (over.noPr ? [] : [{ ...pr, sourceCommit: over.listHeads ? (over.listHeads.length > 1 ? over.listHeads.shift()! : over.listHeads[0]!) : pr.sourceCommit }]),
             getPullRequest: async () => ({ ...pr, sourceCommit: heads.shift() ?? HEAD, ...(over.approved ? { reviewers: [{ human: BOT, status: "approved" }] } : {}) }),
             mergePullRequest: async () => over.mergeResult ?? { ok: true, pullRequest: pr },
             getCurrentUser: async () => (over.userReads && over.userReads.n++, ME),
@@ -517,6 +517,29 @@ describe("yoloRun wiring (TAI-634)", () => {
             { runClaude: findingsRun("") }
         );
     });
+});
+
+describe("yoloRun with a PR found by the Story key (TAI-828)", () => {
+    it("a Story-key PR whose head did not move during the build stops the ticket: no review, no merge", () =>
+        world(
+            async ({ wiring, task, handoffs, prompts }) => {
+                const out = await yoloRun(wiring)(task);
+                assert.equal(out.state, "waiting");
+                assert.match(handoffs[0]!, /no work landed on the Story's open PR/);
+                assert.equal(prompts.length, 1, "only the build run ran");
+            },
+            { storyTitle: true, listHeads: ["same", "same"] }
+        ));
+
+    it("a Story-key PR whose head moved during the build goes on to review as the ticket's PR", () =>
+        world(
+            async ({ wiring, task, handoffs, prompts }) => {
+                await yoloRun(wiring)(task);
+                assert.ok(prompts.length > 1, "the reviewer run started");
+                assert.ok(!handoffs.some((h) => /no work landed/.test(h)));
+            },
+            { storyTitle: true, listHeads: ["before", "after"] }
+        ));
 });
 
 describe("yoloRun on a usage limit (TAI-706)", () => {

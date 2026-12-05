@@ -2,6 +2,15 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 183 (2026-12-04)
+
+**TAI-828 (Dev TAI-829): a Story-key PR counts for a run only when its head moved.** From the PR 76 review (TAI-651): a PR found by the Story key shows only that a PR exists for the Story, so a run that committed nothing, or crashed early, could be reported done with a sibling subtask's PR. The Dev-then-Story lookup was also written twice.
+
+* The head of the Story's PR is read before the build (`storyPullRequestHead`, the `headBefore` dependency of `runDevTask` and `runYolo`). After the build, a PR found by the Story key whose head is unchanged makes `findOpenPullRequest` report `noWorkLanded`, and the run stops with "no work landed on the Story's open PR: its head did not move" (`describeStop` kind `no-work`). DEV-YOLO goes no further: no review, no merge.
+* A PR found by the Dev key behaves as before. A Story-key PR that appears during the run (none before) counts.
+* `findTicketPullRequest` is the one Dev-then-Story lookup, used by `findOpenPullRequest` and the DEV-YOLO `locate`.
+* Tests: Story-key hit with a moved head, one without, a Dev-key hit, the shared lookup, `runDevTask`, `runYolo`, and the DEV-YOLO wiring on both a moved and an unmoved head.
+
 ## rev 182 (2026-12-04)
 
 **TAI-650 (Dev TAI-651): two Dev subtasks on one Story share one branch and PR.** From the PR 19 review: a PR title names one Dev key, so `findOpenPullRequest` for a second Dev subtask of the same Story found no PR and the ticket was failed "no open PR" though its work landed in the Story's PR. Decision: match on the Story key too (not hold the second until the first merges).

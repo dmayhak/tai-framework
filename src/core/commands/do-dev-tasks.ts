@@ -43,24 +43,70 @@ export async function listOpenPullRequests(gitHost: Pick<GitHost, "listPullReque
     return listed;
 }
 
-/** The git host's side of "does this ticket have a PR": the open PR whose title names the Dev key, and its check result. */
+/** What the lookup found: the open PR, and whether it was found by the Story key (a sibling's PR) and not the Dev key. */
+export interface TicketPullRequest {
+    readonly repo: RepoId;
+    readonly pr: PullRequestRef;
+    readonly byStoryKey: boolean;
+}
+
+/**
+ * TAI-828: the one place the Dev-then-Story ordering lives. TAI-650: a Story's branch carries all its Dev subtasks and a PR title
+ * names one of them, so when no PR names this Dev key, the open PR that names the Story is the one this ticket's work goes to.
+ */
+export function findTicketPullRequest(listed: OpenPullRequests, key: string, storyKey?: string): TicketPullRequest | null {
+    const keys = storyKey && storyKey !== key ? [key, storyKey] : [key];
+    for (const k of keys) {
+        for (const [repo, prs] of listed) {
+            const pr = prs.find((p) => titleNamesKey(p.title, k));
+            if (pr) return { repo, pr, byStoryKey: k !== key };
+        }
+    }
+    return null;
+}
+
+export interface FoundPullRequest {
+    readonly prUrl: string | null;
+    readonly checkRecorded: boolean | null;
+    /** TAI-828: found by the Story key, so its head says whether this run's work reached it. Absent when found by the Dev key or not found. */
+    readonly byStoryKey?: true;
+    /** TAI-828: the PR's head commit when it was found. */
+    readonly head?: string;
+    /** TAI-828: found by the Story key and its head is still `headBefore`: nothing of this run landed on it. `prUrl` is null then. */
+    readonly noWorkLanded?: true;
+}
+
+/**
+ * The git host's side of "does this ticket have a PR": the open PR whose title names the Dev key (or, failing that, the Story key),
+ * and its check result. `headBefore` is the head a Story-key PR had before the run; a Story-key PR still at it got nothing from the run.
+ */
 export async function findOpenPullRequest(
     gitHost: Pick<GitHost, "listPullRequests" | "getCommitStatuses">,
     repos: readonly RepoId[],
     key: string,
-    options: { readonly checkConfigured: boolean; readonly listed?: OpenPullRequests; readonly storyKey?: string }
-): Promise<{ readonly prUrl: string | null; readonly checkRecorded: boolean | null }> {
+    options: { readonly checkConfigured: boolean; readonly listed?: OpenPullRequests; readonly storyKey?: string; readonly headBefore?: string | null }
+): Promise<FoundPullRequest> {
     const listed = options.listed ?? (await listOpenPullRequests(gitHost, repos));
-    // TAI-650: a Story's branch carries all its Dev subtasks and a PR title names one of them, so when no PR names this Dev
-    // key, the open PR that names the Story is this ticket's PR: its work landed there.
-    const keys = options.storyKey && options.storyKey !== key ? [key, options.storyKey] : [key];
-    const hits = keys.flatMap((k) => [...listed].map(([repo, prs]) => ({ repo, open: prs.find((pr) => titleNamesKey(pr.title, k)) })));
-    for (const { repo, open } of hits) {
-        if (!open) continue;
-        const statuses = options.checkConfigured ? await gitHost.getCommitStatuses(repo, open.sourceCommit) : null;
-        return { prUrl: open.url, checkRecorded: statuses === null ? null : statuses.some((st) => st.key === CHECK_STATUS_KEY) };
+    const hit = findTicketPullRequest(listed, key, options.storyKey);
+    if (!hit) return { prUrl: null, checkRecorded: null };
+    const via = hit.byStoryKey ? ({ byStoryKey: true } as const) : {};
+    const head = hit.pr.sourceCommit;
+    if (hit.byStoryKey && options.headBefore !== undefined && options.headBefore !== null && head === options.headBefore) {
+        return { prUrl: null, checkRecorded: null, ...via, head, noWorkLanded: true };
     }
-    return { prUrl: null, checkRecorded: null };
+    const statuses = options.checkConfigured ? await gitHost.getCommitStatuses(hit.repo, head) : null;
+    return { prUrl: hit.pr.url, checkRecorded: statuses === null ? null : statuses.some((st) => st.key === CHECK_STATUS_KEY), ...via, head };
+}
+
+/** The head a Story-key PR has now, read before a run; null when the ticket's PR is found by its own key or there is none. */
+export async function storyPullRequestHead(
+    gitHost: Pick<GitHost, "listPullRequests" | "getCommitStatuses">,
+    repos: readonly RepoId[],
+    key: string,
+    storyKey: string
+): Promise<string | null> {
+    const found = await findOpenPullRequest(gitHost, repos, key, { checkConfigured: false, storyKey });
+    return found.byStoryKey && found.head ? found.head : null;
 }
 
 export interface DevTask {
@@ -212,7 +258,9 @@ export interface RunDevTasksDeps {
     /** Runs the build for one ticket (`dev-yolo` off). `ok: false` fails the ticket. */
     readonly build: (task: DevTask) => Promise<{ readonly ok: boolean; readonly summary: string } & Partial<RunEnd>>;
     /** What the build left: the open PR for the ticket, and whether a check result is on its head commit. */
-    readonly inspect: (task: DevTask) => Promise<{ readonly prUrl: string | null; readonly checkRecorded: boolean | null }>;
+    readonly inspect: (task: DevTask, headBefore: string | null) => Promise<FoundPullRequest>;
+    /** TAI-828: the head of the Story's open PR before the build, when that is the ticket's PR (found by the Story key); else null. */
+    readonly headBefore?: (task: DevTask) => Promise<string | null>;
     /** The full unattended run (`dev-yolo` on), when this version has one. */
     readonly yoloRun?: (task: DevTask) => Promise<DevTaskOutcome>;
     /** Why a ticket needs a person even with `dev-yolo` on (empty when it may run). Asked before anything is prepared or built. */
@@ -321,9 +369,11 @@ export async function runDevTask(task: DevTask, deps: RunDevTasksDeps): Promise<
                 ? await deps.yoloRun(task)
                 : { state: "waiting", reason: "DEV-YOLO is on, but the full unattended run is not in this version (TAI-634), so nothing was built" };
         } else {
+            const headBefore = deps.headBefore ? await deps.headBefore(task) : null;
             const built = await deps.build(task);
             if (!built.ok) throw new StopError(describeStop(built, "unfinished"));
-            const found = await deps.inspect(task);
+            const found = await deps.inspect(task, headBefore);
+            if (found.noWorkLanded) throw new StopError(describeStop(built, "no-work"));
             if (!found.prUrl) throw new StopError(describeStop(built, "no-pr"));
             outcome = { state: "pr-opened", prUrl: found.prUrl, checkRecorded: found.checkRecorded };
         }

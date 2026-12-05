@@ -14,7 +14,7 @@ import { REVIEWER_TOKEN_KEYS, reviewerHostEnv, type GitHostKind } from "../git/h
 import { acceptanceCriteria } from "../storage/verification.js";
 import { parseReviewFindings, sameCommitHash } from "../git/review-findings.js";
 import { buildConflictPrompt, buildDevPrompt, buildFixPrompt, buildReviewerPrompt, buildVerifyPrompt, runHeadlessClaude, type HeadlessRunOptions, type HeadlessRunResult } from "./headless-claude.js";
-import { findOpenPullRequest, listOpenPullRequests, titleNamesKey, type DevTask, type DevTaskOutcome } from "./do-dev-tasks.js";
+import { findOpenPullRequest, findTicketPullRequest, listOpenPullRequests, storyPullRequestHead, type DevTask, type DevTaskOutcome } from "./do-dev-tasks.js";
 import { runYolo, reviewDecisionOnHead, ownDecisionCount, isDecisionsComment, type YoloDeps } from "./dev-yolo.js";
 import { yoloStopReasons } from "./yolo-checks.js";
 import { finishApproved } from "./dev-yolo-finish.js";
@@ -102,14 +102,8 @@ function sameAccount(a: { readonly id: unknown }, b: { readonly id: unknown }): 
 
 async function locate(w: YoloWiring, task: DevTask): Promise<PullRequestRef | null> {
     const listed = await listOpenPullRequests(w.gitHost, w.repos);
-    // TAI-650: the Dev key first, then the Story's PR (a second Dev subtask lands on the Story's branch and PR).
-    for (const key of [task.issue.key, task.parent.key]) {
-        for (const prs of listed.values()) {
-            const pr = prs.find((p) => titleNamesKey(p.title, key));
-            if (pr) return pr;
-        }
-    }
-    return null;
+    // TAI-650/828: the Dev key first, then the Story's PR, by the one shared lookup.
+    return findTicketPullRequest(listed, task.issue.key, task.parent.key)?.pr ?? null;
 }
 
 /** The run for one ticket: build, review by a fresh reviewer run, decide, fix. */
@@ -152,7 +146,8 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
             const stage = () => buildStageAfterLimit(() => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured, storyKey: task.parent.key }));
             return run(stage)(buildDevPrompt(task.issue.key, w.cli, resumeBranch), { cwd: w.cwd, timeoutMs: w.timeoutMs });
         },
-        findPullRequest: (task) => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured, storyKey: task.parent.key }),
+        headBefore: (task) => storyPullRequestHead(w.gitHost, w.repos, task.issue.key, task.parent.key),
+        findPullRequest: (task, headBefore) => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured, storyKey: task.parent.key, headBefore }),
         review: async (task) => {
             const pr = await pullRequest(task);
             const headBefore = await liveHead(pr);
