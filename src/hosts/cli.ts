@@ -178,7 +178,7 @@ import { yoloGate, yoloRun } from "../core/commands/dev-yolo-wiring.js";
 import { join, resolve as resolvePath } from "node:path";
 import { buildRunRules, missingRules, readPermissionFiles, readinessWarning, renderRulesJson, undocumentedCheckGaps } from "../core/commands/build-allow-rules.js";
 import { servicePickupReason, stillToDoReason } from "../core/commands/service-pickup.js";
-import { findDevTasks, onlyRefusal, storyNotInProgress, parseDevTasksArgs, resolveYolo, workDevTasks, renderDevTasksReport, findOpenPullRequest, limitStage, storyPullRequestHead, listOpenPullRequests, titleNamesKey, summarizeWorked, type DevTask, type RunSummary } from "../core/commands/do-dev-tasks.js";
+import { findDevTasks, onlyRefusal, storyNotInProgress, parseDevTasksArgs, resolveYolo, workDevTasks, renderDevTasksReport, findOpenPullRequest, limitStageTracker, listOpenPullRequests, titleNamesKey, summarizeWorked, type DevTask, type RunSummary } from "../core/commands/do-dev-tasks.js";
 import { yoloSettingReasons } from "../core/commands/yolo-checks.js";
 import { processIsAlive } from "../core/service/lock.js";
 import { interruptedOrPaused, stopRequestedBy } from "../core/service/state.js";
@@ -2685,8 +2685,7 @@ async function main(): Promise<void> {
                   },
               }
             : null;
-        // TAI-830: the Story PR's head before each build, kept for the usage-limit stage check that follows it.
-        const headsBefore = new Map<string, string | null>();
+        const limits = limitStageTracker(gitDeps.gitHost, gitDeps.repos, { checkConfigured });
         const worked = await workDevTasks(find, {
             yolo,
             pausedOnLimit: (task) => pauses.whilePicking(task.issue.key),
@@ -2706,14 +2705,10 @@ async function main(): Promise<void> {
             },
             build: async (task) => {
                 const built = await runHeadlessClaude(buildDevPrompt(task.issue.key, cli, await resumeBranchFor(process.cwd(), task.parent.key, await pauses.forBuild(task.issue.key))), { cwd: process.cwd(), timeoutMs });
-                if (built.limit) limitLatch.hit(built.limit, await limitStage(gitDeps.gitHost, gitDeps.repos, task, { checkConfigured, headBefore: headsBefore.get(task.issue.key) ?? null }));
+                if (built.limit) limitLatch.hit(built.limit, await limits.stage(task));
                 return built;
             },
-            headBefore: async (task) => {
-                const head = await storyPullRequestHead(gitDeps.gitHost, gitDeps.repos, task.issue.key, task.parent.key);
-                headsBefore.set(task.issue.key, head);
-                return head;
-            },
+            headBefore: limits.read,
             inspect: (task, headBefore) => findOpenPullRequest(gitDeps.gitHost, gitDeps.repos, task.issue.key, { checkConfigured, storyKey: task.parent.key, headBefore }),
             handoff: pausedAwareHandoff(limitLatch, async (key, body) => {
                 await postIssueComment(config.backend.workTracker, key as IssueKey, stampComment(body, developer));

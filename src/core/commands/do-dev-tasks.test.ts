@@ -11,7 +11,7 @@ import { createFilesystemBackend } from "../storage/filesystem-backend.js";
 import { toHumanId, type HumanRef, type WorkTracker } from "../storage/interface.js";
 import { DirtyTreeError, PrepareStopError, checkoutPosition, cutOffBranch, resumeBranchFor, prepareCleanDefaultBranch, prepareForTicket } from "./dev-tasks-git.js";
 import { pausedAwareHandoff, pausedHandoff, UsageLimitLatch, wasPausedOnLimit, type UsageLimit } from "./usage-limit.js";
-import { findDevTasks, findOpenPullRequest, findTicketPullRequest, limitStage, listOpenPullRequests, renderDevTasksReport, storyPullRequestHead, titleNamesKey, workDevTasks, type DevTask, type DevTaskOutcome, type DevTaskResult, type FoundDevTasks, type RunDevTasksDeps } from "./do-dev-tasks.js";
+import { findDevTasks, findOpenPullRequest, findTicketPullRequest, limitStage, limitStageTracker, listOpenPullRequests, renderDevTasksReport, storyPullRequestHead, titleNamesKey, workDevTasks, type DevTask, type DevTaskOutcome, type DevTaskResult, type FoundDevTasks, type RunDevTasksDeps } from "./do-dev-tasks.js";
 import { onlyRefusal, parseDevTasksArgs, resolveYolo, storyNotInProgress, summarizeWorked } from "./do-dev-tasks.js";
 import { buildDevPrompt, cliCommand, devRunTimeoutMs, redactSecrets, runHeadlessClaude, stoppedSummary, stopActiveRuns, stopActiveRunsHard } from "./headless-claude.js";
 
@@ -452,6 +452,23 @@ describe("finding a ticket's PR and holding back one that already has it (TAI-63
         assert.equal(await limitStage(host("TAI-1 - TAI-10 - sibling", "bbb"), [repo], task, opt("aaa")), "build run (PR open)", "a Story-key PR the run moved");
         assert.equal(await limitStage(host("TAI-1 - TAI-10 - sibling", "aaa"), [repo], task, opt("aaa")), "build run", "a Story-key PR the run never touched");
         assert.equal(await limitStage(host("TAI-2 - TAI-20 - other", "aaa"), [repo], task, opt(null)), "build run", "no PR for this ticket");
+    });
+
+    it("TAI-830: limitStageTracker remembers the head it read before a build and checks the stage against it, per ticket", async () => {
+        let head = "aaa";
+        const host = {
+            listPullRequests: async () => [{ title: "TAI-1 - TAI-10 - sibling", url: "https://pr/1", sourceCommit: head }],
+            getCommitStatuses: async () => [],
+        } as never;
+        const repo = "o/r" as never;
+        const task = (key: string) => ({ issue: { key }, parent: { key: "TAI-1" } }) as never;
+        const tracker = limitStageTracker(host, [repo], { checkConfigured: false });
+        assert.equal(await tracker.read(task("TAI-11")), "aaa", "the sibling's PR head before the build");
+        assert.equal(await tracker.stage(task("TAI-11")), "build run", "unmoved: continuable");
+        head = "bbb";
+        assert.equal(await tracker.stage(task("TAI-11")), "build run (PR open)", "moved since the read: PR open");
+        assert.equal(await tracker.stage(task("TAI-12")), "build run (PR open)", "no head read for this ticket: nothing to compare, the PR counts");
+        assert.equal(await tracker.read(task("TAI-10")), null, "a Dev-key PR is not a Story-key head");
     });
 
     it("TAI-828: findTicketPullRequest tries the Dev key before the Story key and says which one hit", () => {

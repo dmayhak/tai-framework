@@ -110,6 +110,29 @@ export async function storyPullRequestHead(
 }
 
 /**
+ * TAI-830: the Story PR's head as it stood before each ticket's build, kept for the usage-limit stage check that follows the build.
+ * `read` is the `headBefore` dependency (it also remembers what it read); `stage` is the check, using what `read` remembered.
+ */
+export function limitStageTracker(
+    gitHost: Pick<GitHost, "listPullRequests" | "getCommitStatuses">,
+    repos: readonly RepoId[],
+    options: { readonly checkConfigured: boolean }
+): {
+    readonly read: (task: DevTask) => Promise<string | null>;
+    readonly stage: (task: DevTask) => Promise<string>;
+} {
+    const heads = new Map<string, string | null>();
+    return {
+        read: async (task) => {
+            const head = await storyPullRequestHead(gitHost, repos, task.issue.key, task.parent.key);
+            heads.set(task.issue.key, head);
+            return head;
+        },
+        stage: (task) => limitStage(gitHost, repos, task, { ...options, headBefore: heads.get(task.issue.key) ?? null }),
+    };
+}
+
+/**
  * TAI-830: where a build run that hit the usage limit stood: "PR open" only when the ticket's PR is its own (found by the Dev key) or a
  * Story-key PR the run moved. A sibling's Story-key PR the run never touched is not this ticket's, so the pause stays continuable.
  */

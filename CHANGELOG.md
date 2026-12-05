@@ -6,10 +6,10 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 **TAI-830 (Dev TAI-831): a usage-limit pause with a sibling's Story-key PR open stays continuable.** From the PR 77 review (TAI-828): the usage-limit stage check counted any PR the lookup returned as this ticket's open PR, so a ticket paused while only a sibling's Story-key PR was open was recorded "build run (PR open)", which a later run does not continue.
 
-* `limitStage` (`core/commands/do-dev-tasks.ts`) is the one stage check, used by both the person's run (`cli.ts`) and DEV-YOLO's build (`dev-yolo-wiring.ts`). It applies the head rule of rev 183: a Story-key PR whose head is unchanged since before the build is not this ticket's, so the pause stays continuable. The head read before the build is kept for it.
+* `limitStage` (`core/commands/do-dev-tasks.ts`) is the one stage check, used by both the person's run (`cli.ts`) and DEV-YOLO's build (`dev-yolo-wiring.ts`). It applies the head rule of rev 183: a Story-key PR whose head is unchanged since before the build is not this ticket's, so the pause stays continuable. `limitStageTracker` holds the head read before each build (its `read` is the `headBefore` dependency) and gives the stage check, so the person's run and DEV-YOLO share the capture as well (review of PR 79).
 * A PR found by the Dev key, or a Story-key PR the run moved, still records the pause as PR open.
 * The brief now names the limits of the head-moved check: another push during the run counts, a Story-key PR that appears during the run counts without a comparison, and a moved head shows a push, not this ticket's work.
-* Tests: `limitStage` for a Dev-key hit, a moved and an unmoved Story-key hit and no PR; the DEV-YOLO wiring on both a moved and an unmoved head.
+* Tests: `limitStageTracker` per ticket, `limitStage` for a Dev-key hit, a moved and an unmoved Story-key hit and no PR; the DEV-YOLO wiring on both a moved and an unmoved head.
 
 ## rev 184 (2026-12-04)
 
