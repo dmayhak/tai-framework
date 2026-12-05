@@ -117,6 +117,7 @@ import { describeTaiInstall, renderInstallWarning } from "../core/git/install-st
 import { grantNote } from "../core/persona/permission-gate.js";
 import { postIssueComment } from "../core/storage/handoff.js";
 import { wallOfTextNote } from "../core/storage/readable-text.js";
+import { editIssueComment } from "../core/commands/comment-edit.js";
 import { checkMergeGate, mergeOverrideComment } from "../core/git/merge-gate.js";
 import { renderEditedAfterApproval, tryFindEditedAfterApproval } from "../core/commands/edited-after-approval.js";
 import { detectExistingCode } from "../core/git/existing-code.js";
@@ -1654,7 +1655,7 @@ export async function renderIssueDetail(
         : ["None."];
 
     const commentLines = issue.comments.length
-        ? issue.comments.map((c) => `### ${c.author.displayName} — ${c.createdAt}\n\n${c.body}`)
+        ? issue.comments.map((c) => `### ${c.author.displayName} — ${c.createdAt} (comment id: ${c.id})\n\n${c.body}`)
         : ["_(no comments)_"];
 
     const issueUrl = backend.links?.issue(issue.key) ?? null;
@@ -3235,8 +3236,22 @@ async function main(): Promise<void> {
                 ? `\n\n_The existing hand-off comment could not be edited (${posted.editFailure}), so this one was added next to it._`
                 : "";
             console.log(`${heading}${note}\n\n${posted.comment.body}`);
-            const commentNote = wallOfTextNote("comment", body);
+            const commentNote = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} <COMMENT-ID> …`);
             if (commentNote) console.log(`\n${commentNote}`);
+            return;
+        }
+
+        if (action === "comment-edit") {
+            const [issueKey, commentId, body] = issueArgs;
+            if (!issueKey || !commentId || !body) {
+                throw new Error("Usage: issue comment-edit <ISSUE-KEY> <COMMENT-ID> <BODY>   (replaces the body of one of your own comments; `issue get <ISSUE-KEY>` shows each comment's id)");
+            }
+            const email = config.currentHuman?.email;
+            const me = email ? ((await config.backend.workTracker.resolveHuman(email)) ?? config.currentHuman) : null;
+            const edited = await editIssueComment(config.backend.workTracker, { key: toIssueKey(issueKey), commentId, body, me, persona: actingPersonaOf(config) });
+            console.log(`# Comment ${commentId} edited on ${issueKey}\n\n${edited.body}`);
+            const editNote = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} ${commentId} …`);
+            if (editNote) console.log(`\n${editNote}`);
             return;
         }
 
@@ -3300,7 +3315,7 @@ async function main(): Promise<void> {
 
         throw new Error(
             `Unknown issue action "${action}" -- expected "create", "create-small", "update", "transition", "assign", "suggest", "comment", ` +
-                `"link", "unlink", "search", or "get".`
+                `"comment-edit", "link", "unlink", "search", or "get".`
         );
     }
 

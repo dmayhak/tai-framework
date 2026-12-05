@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-04 (rev 183). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-04 (rev 184). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -523,6 +523,11 @@ comments (page-level and inline) — not just Jira; `Skipped:`, `Handoff:` and `
   there is none, or if the old one cannot be edited). Nothing scans it to decide anything; the work briefing
   shows it first (§3.6), which is how the next session — any host, or a human — picks the work up. A
   hand-off covering several tickets at once is the human's own business, outside TAI.
+- **Editing a posted comment.** `issue comment-edit <KEY> <COMMENT-ID> <BODY>` replaces the body of one of the caller's own
+  comments (`issue get <KEY>` shows each comment's id), on the Jira and filesystem backends, re-stamps it and prints it, with
+  the same wall-of-text note as `issue comment`. It refuses a comment another account posted, naming that account, and it
+  refuses any edit whose old or new body starts with `Approved:` or `Rejected:`, so the review gate cannot be forged or erased
+  by an edit (post a new comment instead). Other markers (`Q:`, `Skipped:`, `Handoff:`, `Verified:`) can be edited.
 - **`Verified:` / `Not verified:`** — Jira issue comments only: the result of `verify <STORY-KEY>` (the
   `/tai-verify` skill), which loads Tessa with a Story's or Bug's `AC-n` acceptance criteria and the diff of every
   Dev PR on it, open or merged. She posts one stamped comment whose first line is `Verified: all N criteria met`
@@ -696,7 +701,7 @@ These are settled. Change them deliberately and update this file if you do.
   blank line between paragraphs, and bullets when there are several items — scope, steps, acceptance points,
   things checked. Never one dense paragraph. On a comment, the stamp goes on its own last line and is added by
   the CLI, never typed. The CLI backs this with a note, not a refusal: after `issue create`, `issue update` or
-  `issue comment` writes text with an unbroken paragraph of more than 500 characters, it says so and names the
+  `issue comment` or `issue comment-edit` writes text with an unbroken paragraph of more than 500 characters, it says so and names the
   command that rewrites it. Every persona doc carries a one-line pointer here. **Acceptance criteria** in a
   Story, Bug or Spike description are numbered lines, `AC-1`, `AC-2`, …, so a reader and the grooming check can
   find and refer to each one; `verify <STORY-KEY>` (§3.9) checks the finished work against them.

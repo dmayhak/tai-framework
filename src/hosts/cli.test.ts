@@ -561,7 +561,7 @@ describe("renderIssueDetail", () => {
 
         assert.match(out, /# Issue TAI-42/);
         assert.match(out, /Full description text\./);
-        assert.match(out, /### Del — 2026-08-28T00:00:00\.000Z\n\nFirst comment\./);
+        assert.match(out, /### Del — 2026-08-28T00:00:00\.000Z \(comment id: [^)]+\)\n\nFirst comment\./);
         assert.match(out, /depends-on → TAI-1 \(outgoing\)/);
         assert.match(out, /- Linked Page \(id: 100, space: TA\)/);
     });
