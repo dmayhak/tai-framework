@@ -14,12 +14,12 @@ import { REVIEWER_TOKEN_KEYS, reviewerHostEnv, type GitHostKind } from "../git/h
 import { acceptanceCriteria } from "../storage/verification.js";
 import { parseReviewFindings, sameCommitHash } from "../git/review-findings.js";
 import { buildConflictPrompt, buildDevPrompt, buildFixPrompt, buildReviewerPrompt, buildVerifyPrompt, runHeadlessClaude, type HeadlessRunOptions, type HeadlessRunResult } from "./headless-claude.js";
-import { findOpenPullRequest, findTicketPullRequest, listOpenPullRequests, storyPullRequestHead, type DevTask, type DevTaskOutcome } from "./do-dev-tasks.js";
+import { findOpenPullRequest, findTicketPullRequest, limitStageTracker, listOpenPullRequests, type DevTask, type DevTaskOutcome } from "./do-dev-tasks.js";
 import { runYolo, reviewDecisionOnHead, ownDecisionCount, isDecisionsComment, type YoloDeps } from "./dev-yolo.js";
 import { yoloStopReasons } from "./yolo-checks.js";
 import { finishApproved } from "./dev-yolo-finish.js";
 import { checkoutPosition, resumeBranchFor, unpushedCommits, unpushedOnCheckout } from "./dev-tasks-git.js";
-import { buildStageAfterLimit, pausedAwareHandoff, wasPausedOnLimit, type UsageLimitLatch } from "./usage-limit.js";
+import { pausedAwareHandoff, wasPausedOnLimit, type UsageLimitLatch } from "./usage-limit.js";
 
 export interface YoloWiring {
     readonly gitHost: GitHost;
@@ -136,6 +136,7 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
         if (!live || live.state !== "open") throw new Error("the PR is no longer open");
         return live.sourceCommit;
     };
+    const limits = limitStageTracker(w.gitHost, w.repos, { checkConfigured: w.checkConfigured });
     const deps: YoloDeps = {
         rounds: w.rounds,
         build: async (task) => {
@@ -143,10 +144,10 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
             const paused = await (w.pausedOnLimit ?? readPause)(task.issue.key);
             const resumeBranch = await resumeBranchFor(w.cwd, task.parent.key, paused);
             // A limit that ends the build run is recorded with whether the PR is already open, since a later run does not continue such a ticket.
-            const stage = () => buildStageAfterLimit(() => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured, storyKey: task.parent.key }));
+            const stage = () => limits.stage(task);
             return run(stage)(buildDevPrompt(task.issue.key, w.cli, resumeBranch), { cwd: w.cwd, timeoutMs: w.timeoutMs });
         },
-        headBefore: (task) => storyPullRequestHead(w.gitHost, w.repos, task.issue.key, task.parent.key),
+        headBefore: limits.read,
         findPullRequest: (task, headBefore) => findOpenPullRequest(w.gitHost, w.repos, task.issue.key, { checkConfigured: w.checkConfigured, storyKey: task.parent.key, headBefore }),
         review: async (task) => {
             const pr = await pullRequest(task);
