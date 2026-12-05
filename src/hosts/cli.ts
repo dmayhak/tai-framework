@@ -3236,7 +3236,7 @@ async function main(): Promise<void> {
                 ? `\n\n_The existing hand-off comment could not be edited (${posted.editFailure}), so this one was added next to it._`
                 : "";
             console.log(`${heading}${note}\n\n${posted.comment.body}`);
-            const commentNote = wallOfTextNote("comment", body);
+            const commentNote = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} <COMMENT-ID> …`);
             if (commentNote) console.log(`\n${commentNote}`);
             return;
         }
@@ -3250,7 +3250,7 @@ async function main(): Promise<void> {
             const me = email ? ((await config.backend.workTracker.resolveHuman(email)) ?? config.currentHuman) : null;
             const edited = await editIssueComment(config.backend.workTracker, { key: toIssueKey(issueKey), commentId, body, me, persona: actingPersonaOf(config) });
             console.log(`# Comment ${commentId} edited on ${issueKey}\n\n${edited.body}`);
-            const editNote = wallOfTextNote("comment", body);
+            const editNote = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} ${commentId} …`);
             if (editNote) console.log(`\n${editNote}`);
             return;
         }

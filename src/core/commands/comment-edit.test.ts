@@ -48,6 +48,15 @@ describe("editIssueComment (issue comment-edit, TAI-827)", () => {
             assert.equal((await tracker.getIssue(key))!.comments[0]!.body, "not yours");
         }));
 
+    it("compares accounts by id or email, never by display name: a different account with the same name is refused", () =>
+        world(async ({ key, theirs, tracker }) => {
+            const id = await theirs("not yours");
+            const namesake: HumanRef = { id: toHumanId("other-acct"), displayName: "Cee" };
+            await assert.rejects(editIssueComment(tracker, { key, commentId: id, body: "mine now", me: namesake }), /posted by Cee, not by you/);
+            const sameEmail: HumanRef = { id: toHumanId("acct-9"), displayName: "Someone", email: "C@D.co" };
+            assert.match((await editIssueComment(tracker, { key, commentId: id, body: "fixed", me: sameEmail })).body, /^fixed/, "the same email is the same account");
+        }));
+
     it("refuses to add or remove an Approved: or Rejected: marker, whatever its case", () =>
         world(async ({ key, mine, tracker }) => {
             const plain = await mine("looks fine");

@@ -9,7 +9,8 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 * `issue comment-edit <KEY> <COMMENT-ID> <BODY>` (`core/commands/comment-edit.ts`) edits one of the caller's own comments, stamps the new body and prints it. A comment by another account is refused, naming whose it is.
 * An edit is refused when the old or the new body starts with `Approved:` or `Rejected:`: the review gate trusts those markers (§3.9), so an edit must not forge or erase one. Other markers can be edited.
 * `issue get` shows each comment's id; the wall-of-text note applies to the new body.
-* The caller is the account the CLI resolves from the session's email, so a Jira comment is compared by account id and not by a display name.
+* The caller is the account the CLI resolves from the session's email. The comment's author is compared by account id, or by email when both sides have one, never by display name (Jira allows two accounts to share one); review of PR 78.
+* The wall-of-text note after `issue comment` and `issue comment-edit` now names `issue comment-edit` as the rewrite command.
 * Tests: own comment edited in place, another account's refused, both marker directions refused, an unknown comment, issue or user.
 
 ## rev 183 (2026-12-04)

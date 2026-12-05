@@ -5,10 +5,15 @@
  * into one nor take the marker off one: either would forge or erase a decision. Only the caller's own comments can be edited.
  */
 
-import { sameHuman } from "../personas/roster.js";
 import { parseCommentMarker } from "../storage/comment-markers.js";
 import { stampComment, type ActingPersona } from "../storage/stamp.js";
 import type { Comment, HumanRef, IssueKey, WorkTracker } from "../storage/interface.js";
+
+/** The same account: by id, or by email when both sides have one. A shared display name is not the same account (Jira allows it). */
+function sameAccount(a: HumanRef, b: HumanRef): boolean {
+    if (a.id && b.id && a.id === b.id) return true;
+    return Boolean(a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase());
+}
 
 const GATE_MARKERS: ReadonlySet<string> = new Set(["Approved", "Rejected"]);
 
@@ -28,7 +33,7 @@ export async function editIssueComment(
     if (!issue) throw new Error(`${key}: no such issue.`);
     const existing = issue.comments.find((c) => c.id === commentId);
     if (!existing) throw new Error(`${key} has no comment with id ${commentId} (\`issue get ${key}\` lists the ids).`);
-    if (!sameHuman(existing.author, me)) {
+    if (!sameAccount(existing.author, me)) {
         throw new Error(`Comment ${commentId} on ${key} was posted by ${existing.author.displayName}, not by you; only your own comments can be edited.`);
     }
     const stamped = stampComment(body, persona);
