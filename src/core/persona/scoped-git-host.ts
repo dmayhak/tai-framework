@@ -6,7 +6,7 @@
  * `canPerformGitAction` (`permission-gate.ts`) before delegating `createPullRequest`/
  * `reviewPullRequest`/`mergePullRequest`; every other method — including `unapprovePullRequest`
  * (TAI-217/219), a mutation but never reached through THIS class in practice, since it's only
- * ever invoked via the `resolveReviewerGitHost` path (cli.ts: roster-gated, except a plain `comment`, TAI-812), same as
+ * ever invoked via the `resolvePrActionGitHost` path (cli.ts: roster-gated, except a plain `comment`, TAI-812), same as
  * `addPullRequestComment` — passes through unchanged, same restraint as `GitHost` itself
  * (`git/interface.ts`'s own doc comment: scoped to exactly what the TAI-34 checkpoint chain
  * gates, not the full breadth of either host's API).
@@ -100,7 +100,7 @@ export class PersonaScopedGitHost implements GitHost {
     }
 
     // TAI-207: same restraint as `addPullRequestComment`/`unapprovePullRequest` above --
-    // only ever reached via the `resolveReviewerGitHost` path (cli.ts; roster-gated, TAI-812 exempts only a plain comment), never
+    // only ever reached via the `resolvePrActionGitHost` path (cli.ts; roster-gated, TAI-812 exempts only a plain comment), never
     // through a persona-scoped call site, so no `canPerformGitAction` check belongs here.
     addInlineComment(repo: RepoId, id: PullRequestId, input: InlineCommentInput): Promise<Comment> {
         return this.inner.addInlineComment(repo, id, input);

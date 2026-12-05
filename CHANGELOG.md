@@ -2,6 +2,12 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 187 (2026-12-05)
+
+**TAI-816 (Dev TAI-817): `resolveReviewerGitHost` is now `resolvePrActionGitHost`.** From the PR 70 review (TAI-812): a plain `git-pr comment` goes through the function and skips the roster check, so a name that says "reviewer" overstated what it does for that action.
+
+* Renamed at its definition, its six call sites in the resolver table, the test and the doc comment in `scoped-git-host.ts`. No change in behaviour.
+
 ## rev 186 (2026-12-04)
 
 **TAI-832 (Dev TAI-833): `issue comment-edit` says when the caller's account was not resolved, and `issue comment` prints the new comment's id.** From the PR 78 review (TAI-826).

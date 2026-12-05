@@ -608,7 +608,7 @@ export async function postReviewFindings(deps: ReviewPostingDeps, repoArg: strin
 }
 
 /**
- * TAI-812: the `git-pr` actions that resolve their git host through `resolveReviewerGitHost`, and whether each needs the acting human
+ * TAI-812: the `git-pr` actions that resolve their git host through `resolvePrActionGitHost`, and whether each needs the acting human
  * on the PR Reviewers roster. Only a plain `comment` does not: it is not a review, it carries the acting persona's stamp, and an
  * unattended Developer run has to post its decisions on a PR. The table is typed over the union, so a new action must say which it
  * is, and each action block calls its own named resolver (`REVIEWER_HOST_RESOLVERS`), so the compiler carries the check.
@@ -658,7 +658,7 @@ export async function assertRosterAccess(
  * authorization gate for these actions. TAI-812: the one exception is a plain `comment`
  * (`gitPrActionNeedsRoster`), which skips the roster check and still returns the same unscoped host.
  */
-export async function resolveReviewerGitHost(
+export async function resolvePrActionGitHost(
     config: ResolvedConfig,
     action: ReviewerHostAction
 ): Promise<{ readonly gitHost: GitHost; readonly currentHuman: HumanRef }> {
@@ -672,13 +672,13 @@ export async function resolveReviewerGitHost(
  * One named resolver per `git-pr` action, each fixing its own action. A block calls the function for its action, so there is no
  * action argument to drop or mistype. The record is typed over `ReviewerHostAction`, so a new action must add its resolver here.
  */
-export const REVIEWER_HOST_RESOLVERS: Readonly<Record<ReviewerHostAction, (config: ResolvedConfig) => ReturnType<typeof resolveReviewerGitHost>>> = {
-    "render-findings": (config) => resolveReviewerGitHost(config, "render-findings"),
-    "review-prep": (config) => resolveReviewerGitHost(config, "review-prep"),
-    review: (config) => resolveReviewerGitHost(config, "review"),
-    comment: (config) => resolveReviewerGitHost(config, "comment"),
-    "comment-findings": (config) => resolveReviewerGitHost(config, "comment-findings"),
-    unapprove: (config) => resolveReviewerGitHost(config, "unapprove"),
+export const REVIEWER_HOST_RESOLVERS: Readonly<Record<ReviewerHostAction, (config: ResolvedConfig) => ReturnType<typeof resolvePrActionGitHost>>> = {
+    "render-findings": (config) => resolvePrActionGitHost(config, "render-findings"),
+    "review-prep": (config) => resolvePrActionGitHost(config, "review-prep"),
+    review: (config) => resolvePrActionGitHost(config, "review"),
+    comment: (config) => resolvePrActionGitHost(config, "comment"),
+    "comment-findings": (config) => resolvePrActionGitHost(config, "comment-findings"),
+    unapprove: (config) => resolvePrActionGitHost(config, "unapprove"),
 };
 const resolveRenderFindingsHost = REVIEWER_HOST_RESOLVERS["render-findings"];
 const resolveReviewPrepHost = REVIEWER_HOST_RESOLVERS["review-prep"];
@@ -2177,7 +2177,7 @@ async function main(): Promise<void> {
 
         // rev 52 (TAI-159 ADR): review is roster-gated, not persona-gated (a plain comment is neither, TAI-812) — no
         // <ISSUE-KEY> at all (there's no CodeReview subtask left to resolve permission
-        // through; see resolveReviewerGitHost's own comment). Handled separately from
+        // through; see resolvePrActionGitHost's own comment). Handled separately from
         // create/merge, which still resolve permission from an <ISSUE-KEY>'s persona field
         // as before.
         if (action === "review") {
