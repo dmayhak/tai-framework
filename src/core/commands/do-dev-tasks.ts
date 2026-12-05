@@ -14,7 +14,7 @@ import { CHECK_STATUS_KEY } from "../git/local-check.js";
 import { Status, StoryType, SubtaskType } from "../schema/story-schema.js";
 import { DirtyTreeError, PrepareStopError } from "./dev-tasks-git.js";
 import { describeStop, forJira, outputSection, stopLines, type RunEnd, type StopReason } from "./stop-reason.js";
-import { decideWait, isContinuableStage, MAX_WAITS_PER_RUN, parseWaitHours, type UsageLimit, type UsageLimitLatch } from "./usage-limit.js";
+import { buildStageAfterLimit, decideWait, isContinuableStage, MAX_WAITS_PER_RUN, parseWaitHours, type UsageLimit, type UsageLimitLatch } from "./usage-limit.js";
 import { sameHuman } from "../personas/roster.js";
 import type { GitHost, PullRequestRef, RepoId } from "../git/interface.js";
 import { isFlagged, type HumanRef, type Issue, type IssueKey, type WorkTracker } from "../storage/interface.js";
@@ -107,6 +107,19 @@ export async function storyPullRequestHead(
 ): Promise<string | null> {
     const found = await findOpenPullRequest(gitHost, repos, key, { checkConfigured: false, storyKey });
     return found.byStoryKey && found.head ? found.head : null;
+}
+
+/**
+ * TAI-830: where a build run that hit the usage limit stood: "PR open" only when the ticket's PR is its own (found by the Dev key) or a
+ * Story-key PR the run moved. A sibling's Story-key PR the run never touched is not this ticket's, so the pause stays continuable.
+ */
+export function limitStage(
+    gitHost: Pick<GitHost, "listPullRequests" | "getCommitStatuses">,
+    repos: readonly RepoId[],
+    task: DevTask,
+    options: { readonly checkConfigured: boolean; readonly headBefore: string | null }
+): Promise<string> {
+    return buildStageAfterLimit(() => findOpenPullRequest(gitHost, repos, task.issue.key, { ...options, storyKey: task.parent.key }));
 }
 
 export interface DevTask {

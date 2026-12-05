@@ -573,6 +573,29 @@ describe("yoloRun on a usage limit (TAI-706)", () => {
         );
     });
 
+    it("TAI-830: a limit with only a sibling's Story-key PR open, its head unmoved, is still a continuable pause", () => {
+        const latch = new UsageLimitLatch();
+        return world(
+            async ({ wiring, task, handoffs }) => {
+                await yoloRun({ ...wiring, limitLatch: latch })(task);
+                assert.equal(latch.current()?.stage, "build run");
+                assert.doesNotMatch(handoffs[0]!, /the PR is already open/);
+            },
+            { storyTitle: true, listHeads: ["same", "same"], runClaude: async () => ({ ok: false, summary: "exit 0", limit: { text: "5-hour limit reached ∙ resets 3pm" } }) }
+        );
+    });
+
+    it("TAI-830: a limit after the run moved the Story-key PR's head is a pause with the PR open", () => {
+        const latch = new UsageLimitLatch();
+        return world(
+            async ({ wiring, task }) => {
+                await yoloRun({ ...wiring, limitLatch: latch })(task);
+                assert.equal(latch.current()?.stage, "build run (PR open)");
+            },
+            { storyTitle: true, listHeads: ["before", "after"], runClaude: async () => ({ ok: false, summary: "exit 0", limit: { text: "5-hour limit reached ∙ resets 3pm" } }) }
+        );
+    });
+
     it("without a limit, a failed build keeps its ordinary hand-off", () =>
         world(
             async ({ wiring, task, handoffs }) => {
