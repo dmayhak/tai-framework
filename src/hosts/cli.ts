@@ -3257,7 +3257,7 @@ async function main(): Promise<void> {
             }
             const email = config.currentHuman?.email;
             const resolved = email ? await config.backend.workTracker.resolveHuman(email) : null;
-            const me = resolved ?? config.currentHuman;
+            const me = email ? (resolved ?? config.currentHuman) : null;
             const edited = await editIssueComment(config.backend.workTracker, { key: toIssueKey(issueKey), commentId, body, me, persona: actingPersonaOf(config), ...(resolved ? {} : { identityUnresolved: true }) });
             console.log(`# Comment ${commentId} edited on ${issueKey}\n\n${edited.body}`);
             const editNote = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} ${commentId} …`);
