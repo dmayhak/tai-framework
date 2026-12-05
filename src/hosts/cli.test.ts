@@ -33,6 +33,7 @@ import {
     renderKickoffTurn,
     renderLinkedIssues,
     renderIssueDetail,
+    renderCommentPosted,
     renderIssueRef,
     renderPageDetail,
     renderPageLinked,
@@ -1433,5 +1434,29 @@ describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
         const wrong = () => resolveReviewerGitHost({} as ResolvedConfig, "reveiw");
         assert.equal(typeof wrong, "function");
         assert.deepEqual(Object.keys(REVIEWER_HOST_RESOLVERS).sort(), [...ACTIONS].sort());
+    });
+});
+
+describe("renderCommentPosted (issue comment output, TAI-833)", () => {
+    const comment = (id: string, body: string) => ({ id, author: AUTHOR, body, createdAt: "t", updatedAt: "t" }) as never;
+
+    it("names the new comment's id in the heading", () => {
+        const out = renderCommentPosted("TAI-1", { comment: comment("11570", "Short.\n\nPosted via the TAI CLI."), replaced: false }, "Short.");
+        assert.match(out, /^# Comment added to TAI-1 \(comment id: 11570\)\n\nShort\./);
+        assert.doesNotMatch(out, /Note:/);
+    });
+
+    it("a replaced hand-off names its id too, and a failed edit says so", () => {
+        const replaced = renderCommentPosted("TAI-1", { comment: comment("7", "Handoff: x"), replaced: true }, "Handoff: x");
+        assert.match(replaced, /^# Hand-off comment updated on TAI-1 \(comment id: 7\)/);
+        const failed = renderCommentPosted("TAI-1", { comment: comment("8", "Handoff: y"), replaced: false, editFailure: "not yours" }, "Handoff: y");
+        assert.match(failed, /\(comment id: 8\)\n\n_The existing hand-off comment could not be edited \(not yours\)/);
+    });
+
+    it("the wall-of-text note carries the real id in its rewrite command, not a placeholder", () => {
+        const wall = "word ".repeat(120);
+        const out = renderCommentPosted("TAI-1", { comment: comment("11570", wall), replaced: false }, wall);
+        assert.match(out, /Rewrite it with `issue comment-edit TAI-1 11570 …`/);
+        assert.doesNotMatch(out, /<COMMENT-ID>/);
     });
 });
