@@ -10,7 +10,7 @@
 import type { PullRequestActivity } from "../git/interface.js";
 import type { HumanRef } from "../storage/interface.js";
 import type { ReviewFinding, ReviewFindings } from "../git/review-findings.js";
-import type { DevTask, DevTaskOutcome } from "./do-dev-tasks.js";
+import type { DevTask, DevTaskOutcome, FoundPullRequest } from "./do-dev-tasks.js";
 import { describeStop, forJira, outputSection, type RunEnd, type StopReason } from "./stop-reason.js";
 
 export type ReviewDecision = "approve" | "requestChanges" | "none";
@@ -34,7 +34,9 @@ export interface YoloDeps {
     readonly rounds: number;
     readonly build: (task: DevTask) => Promise<{ readonly ok: boolean; readonly summary: string } & Partial<RunEnd>>;
     /** The open PR the build left, or null. */
-    readonly findPullRequest: (task: DevTask) => Promise<{ readonly prUrl: string | null; readonly checkRecorded: boolean | null }>;
+    readonly findPullRequest: (task: DevTask, headBefore: string | null) => Promise<FoundPullRequest>;
+    /** TAI-828: the head of the Story's open PR before the build, when that is the ticket's PR (found by the Story key); else null. */
+    readonly headBefore?: (task: DevTask) => Promise<string | null>;
     /** A fresh Claude run as the automated reviewer. Fails (ok: false) when it produced no readable findings. */
     readonly review: (task: DevTask, prUrl: string, round: number) => Promise<{ readonly ok: true; readonly review: ReviewRound } | { readonly ok: false; readonly reason: string }>;
     /** The building run decides each finding and posts one line per finding: a fix while a review round is left, otherwise a new ticket or a reason (TAI-739). */
@@ -153,9 +155,11 @@ export async function runYolo(task: DevTask, deps: YoloDeps): Promise<DevTaskOut
         return { state: "waiting", reason: stop.what, ...lines };
     };
     try {
+        const headBefore = deps.headBefore ? await deps.headBefore(task) : null;
         const built = await deps.build(task);
         if (!built.ok) return await sayStop(describeStop(built, "unfinished"));
-        const found = await deps.findPullRequest(task);
+        const found = await deps.findPullRequest(task, headBefore);
+        if (found.noWorkLanded) return await sayStop(describeStop(built, "no-work"));
         if (!found.prUrl) {
             const stop = describeStop(built, "no-pr");
             const left = deps.unpushedOnCheckout ? await deps.unpushedOnCheckout() : { branch: "", commits: [] };

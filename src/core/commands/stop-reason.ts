@@ -83,14 +83,19 @@ function sentence(text: string): string {
 
 /**
  * The reason for a build run that stopped without a PR. `unfinished` is a run that ended on an exit code, a signal or the time limit;
- * `no-pr` is one that finished cleanly and left no open PR.
+ * `no-pr` is one that finished cleanly and left no open PR; `no-work` finished cleanly but the Story's PR it found did not move (TAI-828).
  */
-export function describeStop(run: RunEnd, kind: "unfinished" | "no-pr"): StopReason {
+export function describeStop(run: RunEnd, kind: "unfinished" | "no-pr" | "no-work"): StopReason {
     const { what: ended, output: raw } = split(run);
     const output = trimmedOutput(raw);
     // Read from the untruncated text: a command named late in a long line must not be cut off before it is looked for.
     const refusal = refusedCommand(raw);
-    const what = kind === "unfinished" ? sentence(`The build run did not finish${ended ? `: ${ended}` : ""}`) : "The build run finished but no open PR for this ticket was found.";
+    const what = kind === "unfinished"
+        ? sentence(`The build run did not finish${ended ? `: ${ended}` : ""}`)
+        : kind === "no-work"
+          ? "The build run finished but no work landed on the Story's open PR: its head did not move."
+          : "The build run finished but no open PR for this ticket was found.";
+    const afterClean = kind === "no-work" ? "check that this ticket's commits are on the Story's branch and pushed, then run the ticket again with /tai-work." : "check the branch and open the PR with /tai-work.";
     const limit = run.limitNote ? "The output also mentions a usage limit that matches no known message (the output below has the line); if it was one, capture the wording for TAI-743." : "";
     if (refusal) {
         // The wording is the agent's own and a heuristic reads it, so the cause says what it looks like, not that it is certain.
@@ -108,14 +113,14 @@ export function describeStop(run: RunEnd, kind: "unfinished" | "no-pr"): StopRea
         return {
             what,
             cause: "the run's output mentions a usage limit that matches no known message (the output below has the line). If it was one, capture the wording for TAI-743.",
-            next: kind === "unfinished" ? "wait for the limit to reset if it was one, then run the ticket again with /tai-work." : "check the branch and open the PR with /tai-work.",
+            next: kind === "unfinished" ? "wait for the limit to reset if it was one, then run the ticket again with /tai-work." : afterClean,
             output,
         };
     }
     return {
         what,
         cause: output === "" ? "not known; the run printed nothing." : "not known; the end of the run's output is below.",
-        next: kind === "unfinished" ? "read the reason, fix what it names, and run the ticket again with /tai-work." : "check the branch and open the PR with /tai-work.",
+        next: kind === "unfinished" ? "read the reason, fix what it names, and run the ticket again with /tai-work." : afterClean,
         output,
     };
 }

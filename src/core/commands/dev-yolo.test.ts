@@ -330,6 +330,16 @@ describe("runYolo (TAI-634)", () => {
         const said = script();
         await runYolo(task, deps(said, { build: async () => ({ ok: true, summary: "the command needs approval" }), findPullRequest: async () => ({ prUrl: null, checkRecorded: null }) }));
         assert.match(said.handoffs[0]!, /no open PR[\s\S]*needs approval/);
+        const unmoved = script();
+        const calls: unknown[] = [];
+        const outcome = await runYolo(task, deps(unmoved, {
+            headBefore: async () => "aaa",
+            findPullRequest: async (_t, before) => (calls.push(before), { prUrl: null, checkRecorded: null, byStoryKey: true, head: "aaa", noWorkLanded: true }),
+        }));
+        assert.equal(outcome.state, "waiting");
+        assert.deepEqual(calls, ["aaa"], "the head read before the build is what the lookup compares");
+        assert.match(unmoved.handoffs[0]!, /no work landed on the Story's open PR/);
+        assert.deepEqual(unmoved.log, ["build"], "no review ran on a PR this run did not touch");
         const nocheck = script();
         await runYolo(task, deps(nocheck, { findPullRequest: async () => ({ prUrl: "u", checkRecorded: false }) }));
         assert.match(nocheck.handoffs[0]!, /no check result/);
