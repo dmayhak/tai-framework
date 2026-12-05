@@ -25,16 +25,22 @@ function gateMarker(body: string): string | null {
 
 export async function editIssueComment(
     workTracker: Pick<WorkTracker, "getIssue" | "editComment">,
-    input: { readonly key: IssueKey; readonly commentId: string; readonly body: string; readonly me: HumanRef | null; readonly persona?: ActingPersona }
+    input: { readonly key: IssueKey; readonly commentId: string; readonly body: string; readonly me: HumanRef | null; readonly persona?: ActingPersona;
+        /** TAI-833: `me` is only an id built from the session's email, because the tracker could not resolve the account. */
+        readonly identityUnresolved?: boolean }
 ): Promise<Comment> {
-    const { key, commentId, body, me, persona } = input;
+    const { key, commentId, body, me, persona, identityUnresolved } = input;
     if (!me) throw new Error("No user is configured for this session, so there is no one whose comments to edit.");
     const issue = await workTracker.getIssue(key);
     if (!issue) throw new Error(`${key}: no such issue.`);
     const existing = issue.comments.find((c) => c.id === commentId);
     if (!existing) throw new Error(`${key} has no comment with id ${commentId} (\`issue get ${key}\` lists the ids).`);
     if (!sameAccount(existing.author, me)) {
-        throw new Error(`Comment ${commentId} on ${key} was posted by ${existing.author.displayName}, not by you; only your own comments can be edited.`);
+        throw new Error(
+            identityUnresolved
+                ? `Comment ${commentId} on ${key} was posted by ${existing.author.displayName}. Your own account could not be looked up from your email, so the CLI cannot tell whether that is you, and this refusal may be wrong: check that the tracker credentials belong to the account that posted it, or edit it in the tracker.`
+                : `Comment ${commentId} on ${key} was posted by ${existing.author.displayName}, not by you; only your own comments can be edited.`
+        );
     }
     const stamped = stampComment(body, persona);
     const before = gateMarker(existing.body);

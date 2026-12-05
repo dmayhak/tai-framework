@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 186 (2026-12-04)
+
+**TAI-832 (Dev TAI-833): `issue comment-edit` says when the caller's account was not resolved, and `issue comment` prints the new comment's id.** From the PR 78 review (TAI-826).
+
+* When the tracker cannot look up the caller's account from the session's email, the CLI falls back to an id built from the email; on Jira that never matches a comment's account id, so the user's own comment was refused as "posted by someone else". The refusal now says the account could not be looked up and that it may be wrong, and what to check; a resolved account still gets the plain refusal.
+* `issue comment` names the new comment's id in its heading (`# Comment added to KEY (comment id: N)`, and the hand-off update the same), and the wall-of-text note's rewrite command carries that id instead of a `<COMMENT-ID>` placeholder. The output is built by `renderCommentPosted` so it is tested.
+* Tests: the unresolved-account refusal against the resolved one, and the three shapes of the `issue comment` output.
+
 ## rev 185 (2026-12-04)
 
 **TAI-830 (Dev TAI-831): a usage-limit pause with a sibling's Story-key PR open stays continuable.** From the PR 77 review (TAI-828): the usage-limit stage check counted any PR the lookup returned as this ticket's open PR, so a ticket paused while only a sibling's Story-key PR was open was recorded "build run (PR open)", which a later run does not continue.

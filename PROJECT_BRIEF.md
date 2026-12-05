@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-04 (rev 185). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-04 (rev 186). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -527,7 +527,7 @@ comments (page-level and inline) — not just Jira; `Skipped:`, `Handoff:` and `
   comments (`issue get <KEY>` shows each comment's id), on the Jira and filesystem backends, re-stamps it and prints it, with
   the same wall-of-text note as `issue comment`. It refuses a comment another account posted, naming that account, and it
   refuses any edit whose old or new body starts with `Approved:` or `Rejected:`, so the review gate cannot be forged or erased
-  by an edit (post a new comment instead). Other markers (`Q:`, `Skipped:`, `Handoff:`, `Verified:`) can be edited.
+  by an edit (post a new comment instead). Other markers (`Q:`, `Skipped:`, `Handoff:`, `Verified:`) can be edited. When the tracker cannot look up the caller's account, the refusal of a comment that looks like another account's says so and that it may be wrong. `issue comment` prints the new comment's id, so it can be named here.
 - **`Verified:` / `Not verified:`** — Jira issue comments only: the result of `verify <STORY-KEY>` (the
   `/tai-verify` skill), which loads Tessa with a Story's or Bug's `AC-n` acceptance criteria and the diff of every
   Dev PR on it, open or merged. She posts one stamped comment whose first line is `Verified: all N criteria met`

@@ -254,6 +254,20 @@ export function extractActingPersona(args: readonly string[]): { actingPersona: 
     return { actingPersona: id, args: remaining };
 }
 
+/**
+ * What `issue comment` prints (TAI-833): the heading names the comment's id, so a later `issue comment-edit` can name it, and the
+ * wall-of-text note's rewrite command carries that id and not a placeholder.
+ */
+export function renderCommentPosted(issueKey: string, posted: Awaited<ReturnType<typeof postIssueComment>>, body: string): string {
+    const id = posted.comment.id;
+    const heading = posted.replaced ? `# Hand-off comment updated on ${issueKey} (comment id: ${id})` : `# Comment added to ${issueKey} (comment id: ${id})`;
+    const note = posted.editFailure
+        ? `\n\n_The existing hand-off comment could not be edited (${posted.editFailure}), so this one was added next to it._`
+        : "";
+    const wall = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} ${id} …`);
+    return `${heading}${note}\n\n${posted.comment.body}${wall ? `\n\n${wall}` : ""}`;
+}
+
 // Loads `.env` from the current working directory into `process.env`, if present —
 // optional (a real shell profile export works just as well; see `.env.example`), so a
 // missing file is not an error. Node's own `process.loadEnvFile` (stable since v21.7,
@@ -3232,13 +3246,7 @@ async function main(): Promise<void> {
             // TAI-489: a `Handoff:` body replaces the ticket's latest hand-off comment (one living
             // hand-off per ticket, brief §3.9); everything else is added.
             const posted = await postIssueComment(config.backend.workTracker, toIssueKey(issueKey), stampComment(body, actingPersonaOf(config)));
-            const heading = posted.replaced ? `# Hand-off comment updated on ${issueKey}` : `# Comment added to ${issueKey}`;
-            const note = posted.editFailure
-                ? `\n\n_The existing hand-off comment could not be edited (${posted.editFailure}), so this one was added next to it._`
-                : "";
-            console.log(`${heading}${note}\n\n${posted.comment.body}`);
-            const commentNote = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} <COMMENT-ID> …`);
-            if (commentNote) console.log(`\n${commentNote}`);
+            console.log(renderCommentPosted(issueKey, posted, body));
             return;
         }
 
@@ -3248,8 +3256,9 @@ async function main(): Promise<void> {
                 throw new Error("Usage: issue comment-edit <ISSUE-KEY> <COMMENT-ID> <BODY>   (replaces the body of one of your own comments; `issue get <ISSUE-KEY>` shows each comment's id)");
             }
             const email = config.currentHuman?.email;
-            const me = email ? ((await config.backend.workTracker.resolveHuman(email)) ?? config.currentHuman) : null;
-            const edited = await editIssueComment(config.backend.workTracker, { key: toIssueKey(issueKey), commentId, body, me, persona: actingPersonaOf(config) });
+            const resolved = email ? await config.backend.workTracker.resolveHuman(email) : null;
+            const me = email ? (resolved ?? config.currentHuman) : null;
+            const edited = await editIssueComment(config.backend.workTracker, { key: toIssueKey(issueKey), commentId, body, me, persona: actingPersonaOf(config), ...(resolved ? {} : { identityUnresolved: true }) });
             console.log(`# Comment ${commentId} edited on ${issueKey}\n\n${edited.body}`);
             const editNote = wallOfTextNote("comment", body, `issue comment-edit ${issueKey} ${commentId} …`);
             if (editNote) console.log(`\n${editNote}`);

@@ -57,6 +57,17 @@ describe("editIssueComment (issue comment-edit, TAI-827)", () => {
             assert.match((await editIssueComment(tracker, { key, commentId: id, body: "fixed", me: sameEmail })).body, /^fixed/, "the same email is the same account");
         }));
 
+    it("TAI-833: when the caller's account was not resolved, the refusal says so and does not claim the comment is someone else's", () =>
+        world(async ({ key, theirs, tracker }) => {
+            const id = await theirs("maybe mine");
+            const guess: HumanRef = { id: toHumanId("guess"), displayName: "Guess" };
+            await assert.rejects(
+                editIssueComment(tracker, { key, commentId: id, body: "x", me: guess, identityUnresolved: true }),
+                (err: Error) => /posted by Cee\. Your own account could not be looked up/.test(err.message) && /may be wrong/.test(err.message) && !/not by you/.test(err.message)
+            );
+            await assert.rejects(editIssueComment(tracker, { key, commentId: id, body: "x", me: guess }), /posted by Cee, not by you/, "a resolved account still gets the plain refusal");
+        }));
+
     it("refuses to add or remove an Approved: or Rejected: marker, whatever its case", () =>
         world(async ({ key, mine, tracker }) => {
             const plain = await mine("looks fine");
