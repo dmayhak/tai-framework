@@ -2,6 +2,16 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 184 (2026-12-04)
+
+**TAI-826 (Dev TAI-827): `issue comment-edit` fixes a posted ticket comment without the Atlassian MCP.** From the 2026-12-04 HSA session: a run posted a comment that came out as one long paragraph, the CLI flagged it, and the only way to fix it was the MCP server TAI does not need. `WorkTracker.editComment` already existed on both backends; the CLI action was missing.
+
+* `issue comment-edit <KEY> <COMMENT-ID> <BODY>` (`core/commands/comment-edit.ts`) edits one of the caller's own comments, stamps the new body and prints it. A comment by another account is refused, naming whose it is.
+* An edit is refused when the old or the new body starts with `Approved:` or `Rejected:`: the review gate trusts those markers (§3.9), so an edit must not forge or erase one. Other markers can be edited.
+* `issue get` shows each comment's id; the wall-of-text note applies to the new body.
+* The caller is the account the CLI resolves from the session's email, so a Jira comment is compared by account id and not by a display name.
+* Tests: own comment edited in place, another account's refused, both marker directions refused, an unknown comment, issue or user.
+
 ## rev 183 (2026-12-04)
 
 **TAI-828 (Dev TAI-829): a Story-key PR counts for a run only when its head moved.** From the PR 76 review (TAI-651): a PR found by the Story key shows only that a PR exists for the Story, so a run that committed nothing, or crashed early, could be reported done with a sibling subtask's PR. The Dev-then-Story lookup was also written twice.
