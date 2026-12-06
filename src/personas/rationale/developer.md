@@ -46,6 +46,7 @@ refuses it, and `force=true` is the human's override, recorded as a comment on t
   record on the PR. **TAI-836 (2026-12-06):** the human widened it: a text, comment or title wording
   change, a rename or a very minor code change that cannot change what the code does for any input is
   forced through; a logic change is pushed and re-reviewed, and doubt counts as a logic change.
+- **TAI-840 (2026-12-06):** when the human agrees to a merge, the AI runs `git-pr merge` itself. Handing the command over had been a habit, not a rule: the project's rules never denied the merge, and a yes that still needs the human to type the command wastes the question. The question is asked once, after the comments are read, so the merge gate and the comments step are unchanged. A very minor fix no longer merges "without asking" for the same reason: the question is always asked, and the merge then uses `force=true`.
 - **TAI-507:** the gate also waits for UAT unless the subtask carries `uat-after-merge`.
 
 Merging one's own PR is not self-certification: the approval already happened as a separate review
