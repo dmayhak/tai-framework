@@ -70,6 +70,9 @@ artifact the way Kickoff's PRD/UX-flows/WBS batch is.
 5. `Deploy` ships what is already merged.
 6. A test failure before the merge sends the tier back to To Do; the fix is more commits on the same PR.
 7. A failure found after the merge is a new linked Bug. Nothing reopens `Dev`.
+8. An unattended (DEV-YOLO) run closes a Story or Bug itself once its `Dev` PR is merged and a `Verified:` comment is on it. To keep a
+   ticket open for a person (subjective criteria, a config or default change, work they want to see), give the Story or Bug the
+   `human-close` label; the run then merges and verifies it and stops, saying "verified, close it yourself".
 
 The sections below give the detail for each step.
 

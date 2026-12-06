@@ -8,6 +8,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 * A Story or Bug with the `human-close` label is merged and verified by the unattended run but not closed: the run stops as waiting with `<KEY> was merged and verified, but it carries the human-close label: verified, close it yourself.` The opt-out is a label, not a setting: it is chosen on the ticket and stays with it. The default is unchanged: no label, a `Verified:` comment and no other open work still closes it.
 * When the run does close a Story or Bug it posts a comment on it: closed by the unattended DEV-YOLO run after a `Verified:` comment, with the merged PR's link, and the label to use to keep it open next time. A comment that fails to post is a note on the outcome and does not undo the close.
+* The label is matched without regard to case, and `workflows/story.md` tells a ticket's author about it (PR 83 review).
 * Tests: the label stop, the close comment, the `Not verified:` stop with the label present, and a failing close comment.
 
 ## rev 188 (2026-12-05)
