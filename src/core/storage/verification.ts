@@ -82,6 +82,14 @@ export function acceptanceCriteria(description: string | undefined): string[] {
         .map((line) => line.trim());
 }
 
+/**
+ * TAI-811: a criterion line without its leading bullet or quote marker (`* `, `- `, `• `, `>`), for a list that adds its own bullet.
+ * A bold marker (`**AC-4**`) is not a bullet: a `*` counts only when whitespace follows it. Which lines are criteria is unchanged.
+ */
+export function criterionText(line: string): string {
+    return line.replace(/^(?:[>\-•]\s*|\*\s+)+/, "");
+}
+
 /** The most recent verification comment, or null. `comments` is oldest first. */
 export function latestVerification(comments: readonly Comment[]): Comment | null {
     for (let i = comments.length - 1; i >= 0; i--) {

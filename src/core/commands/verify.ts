@@ -16,7 +16,7 @@ import { OUTPUT_BUDGET, DIFF_FLOOR, renderChanges, type DiffResult } from "../gi
 import { toPullRequestId, toRepoId, type GitHost, type PullRequestRef } from "../git/interface.js";
 import { Status, SubtaskType } from "../schema/story-schema.js";
 import type { Issue, IssueKey, WorkTracker } from "../storage/interface.js";
-import { acceptanceCriteria, latestVerification } from "../storage/verification.js";
+import { acceptanceCriteria, criterionText, latestVerification } from "../storage/verification.js";
 
 /** A pull request URL -> the repo as `workspace/repo` (or `owner/repo`), and the id: Bitbucket's
  *  `/<workspace>/<repo>/pull-requests/<id>` or GitHub's `/<owner>/<repo>/pull/<id>` (TAI-583). */
@@ -94,7 +94,7 @@ export function renderVerifyBody(input: VerifyTurnInput): string {
             ""
         );
     } else {
-        for (const c of criteria) lines.push(`- ${c}`);
+        for (const c of criteria) lines.push(`- ${criterionText(c)}`);
         lines.push("");
     }
 
