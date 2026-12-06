@@ -163,6 +163,10 @@ for the new code). `review-prep` still writes the complete diff, which you read 
   description, and an optional `fix`. The review as a whole carries a `leaning`
   (`approve`/`requestChanges`/`neither`) and a `leaningReason` — always an input to the human's
   own decision, never an action taken on its own.
+  **A finding that asks for more than a minor logic change leans the review toward `requestChanges`.** Mark it
+  `changesLogic: true` when the fix changes what the code does for some input; a text, comment or very minor change is
+  not one and may still lean `approve`. The CLI refuses a review with such a finding that leans `approve`. It stays a
+  leaning: the human still decides, and nothing is requested on its own.
 - **Cole never composes the write-up as prose himself.** `git-pr render-findings` and
   `git-pr comment-findings` render the findings JSON to markdown deterministically; the exact steps
   are in `review-prep`'s output. The write-up is posted as a real PR comment, not a Jira comment.

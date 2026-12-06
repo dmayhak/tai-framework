@@ -770,7 +770,9 @@ describe("the Conflict resolution comment (TAI-740)", () => {
         const big = okDiff(Array.from({ length: 40 }, (_, i) => ({ path: `f${i}.ts`, patch: `diff --git a/f${i}.ts b/f${i}.ts\n${"+x\n".repeat(400)}` })));
         const withComment = renderReviewPrep(input({ diff: big, comments: [comment(`Conflict resolution:\n${"y".repeat(3900)}`)] }));
         const without = renderReviewPrep(input({ diff: big }));
-        assert.ok(withComment.length <= without.length + 600, `grew from ${without.length} to ${withComment.length}`);
+        // The diff is packed a file at a time (about 1.2k each here), so the sizes round to a file: allow one file of difference, and hold the whole to the budget.
+        assert.ok(withComment.length <= without.length + 1_500, `grew from ${without.length} to ${withComment.length}`);
+        assert.ok(withComment.length <= OUTPUT_BUDGET, `${withComment.length} is over the budget`);
     });
 
     it("says so when the comments could not be read", () => {

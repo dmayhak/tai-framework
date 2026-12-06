@@ -594,3 +594,40 @@ describe("render-findings must have run before findings are posted or a decision
         assert.match(SHOW_THE_HUMAN_REMINDER, /stop/);
     });
 });
+
+describe("a review that asks for a logic change cannot lean approve (TAI-838)", () => {
+    const base = {
+        reviewOf: { repo: "o/r", pr: "1", commit: "abc1234def" },
+        overview: "o",
+        coverage: { filesRead: ["a.ts"], commandsRun: [], claimsVerified: [], notChecked: "n" },
+        leaningReason: "r",
+    };
+    const finding = (extra: Record<string, unknown>) => ({ severity: "suggestion", category: "Logic", title: "Handle empty input", file: "a.ts", line: 3, issue: "i", ...extra });
+    const parse = (findings: unknown[], leaning: string) => parseReviewFindings(JSON.stringify({ ...base, findings, leaning }));
+
+    it("refuses leaning approve with a changesLogic finding, and says what to do", () => {
+        assert.throws(() => parse([finding({ changesLogic: true })], "approve"), /Handle empty input.*cannot lean "approve".*requestChanges/s);
+    });
+
+    it("accepts requestChanges or neither with it, and keeps the flag on the finding", () => {
+        for (const leaning of ["requestChanges", "neither"]) {
+            assert.equal(parse([finding({ changesLogic: true })], leaning).findings[0]!.changesLogic, true);
+        }
+    });
+
+    it("a Suggestion that is only text, comment or very minor still leans approve; so does a good finding flagged", () => {
+        assert.equal(parse([finding({})], "approve").leaning, "approve");
+        assert.equal(parse([finding({ changesLogic: false })], "approve").findings[0]!.changesLogic, undefined);
+        assert.equal(parse([finding({ severity: "good", changesLogic: true })], "approve").leaning, "approve");
+    });
+
+    it("refuses a changesLogic that is not true or false", () => {
+        assert.throws(() => parse([finding({ changesLogic: "yes" })], "requestChanges"), /"changesLogic" must be true or false/);
+    });
+
+    it("marks the finding in the write-up, and the next steps suggest post and request changes", () => {
+        const f = parse([finding({ changesLogic: true })], "requestChanges");
+        assert.match(renderReviewFindings(f), /Asks for a logic change/);
+        assert.match(renderFindingsNextSteps(f.leaning, f.findings), /post and request changes \(suggested\)/);
+    });
+});
