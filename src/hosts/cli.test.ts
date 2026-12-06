@@ -58,7 +58,7 @@ import {
     gitPrActionNeedsRoster,
     type ReviewerHostAction,
     assertRosterAccess,
-    resolveReviewerGitHost,
+    resolvePrActionGitHost,
     REVIEWER_HOST_RESOLVERS,
     type ResolvedConfig,
 } from "./cli.js";
@@ -1431,7 +1431,7 @@ describe("which git-pr actions need the PR Reviewers roster (TAI-812)", () => {
         // The check is the typecheck, not a run: the wrong call is wrapped and never invoked, and the `typeof` assert only keeps
         // `wrong` in use. Do not delete the directive or the wrapper; without the directive the file stops compiling.
         // @ts-expect-error "reveiw" is not a ReviewerHostAction; the typecheck fails if this stops being an error
-        const wrong = () => resolveReviewerGitHost({} as ResolvedConfig, "reveiw");
+        const wrong = () => resolvePrActionGitHost({} as ResolvedConfig, "reveiw");
         assert.equal(typeof wrong, "function");
         assert.deepEqual(Object.keys(REVIEWER_HOST_RESOLVERS).sort(), [...ACTIONS].sort());
     });
