@@ -39,6 +39,11 @@ export interface ReviewFinding {
     readonly line?: number;
     readonly issue: string;
     readonly fix?: string;
+    /**
+     * TAI-838: the fix this finding asks for changes what the code does for some input, beyond a text, comment or very minor change.
+     * A review with such a finding cannot lean `approve` (see `parseReviewFindings`).
+     */
+    readonly changesLogic?: boolean;
 }
 
 export type ReviewLeaning = "approve" | "requestChanges" | "neither";
@@ -147,6 +152,9 @@ export function parseReviewFindings(raw: string): ReviewFindings {
         if (f["fix"] !== undefined && typeof f["fix"] !== "string") {
             throw new Error(`${context}'s "fix" must be a string if present.`);
         }
+        if (f["changesLogic"] !== undefined && typeof f["changesLogic"] !== "boolean") {
+            throw new Error(`${context}'s "changesLogic" must be true or false if present.`);
+        }
         return {
             severity: severity as FindingSeverity,
             category,
@@ -155,8 +163,18 @@ export function parseReviewFindings(raw: string): ReviewFindings {
             issue,
             ...(f["line"] !== undefined ? { line: f["line"] as number } : {}),
             ...(f["fix"] !== undefined ? { fix: f["fix"] as string } : {}),
+            ...(f["changesLogic"] === true ? { changesLogic: true } : {}),
         };
     });
+    // TAI-838 (the human's ruling, 2026-12-06): a review that asks for more than a minor logic change leans toward requesting changes. The leaning is
+    // the reviewer's own and a human still decides, but it is not "approve": the reviewer fixes it or drops the flag when the change is text or very minor.
+    const logic = findings.find((f) => f.changesLogic && f.severity !== "good");
+    if (logic && leaning === "approve") {
+        throw new Error(
+            `Finding "${logic.title}" is marked "changesLogic": true (the fix changes what the code does for some input), so the review cannot lean "approve". ` +
+                'Set "leaning" to "requestChanges" (or "neither"), or remove "changesLogic" if the fix is only text, a comment or a very minor change.'
+        );
+    }
 
     return { reviewOf, overview, coverage, findings, leaning: leaning as ReviewLeaning, leaningReason };
 }
@@ -318,7 +336,7 @@ const LEANING_LABEL: Record<ReviewLeaning, string> = {
 
 function renderFinding(f: ReviewFinding): string {
     const loc = f.line !== undefined ? `\`${f.file}\` (line ${f.line})` : `\`${f.file}\``;
-    const lines = [`- **${f.title}** — ${loc}`, `  ${f.issue}`];
+    const lines = [`- **${f.title}** — ${loc}`, ...(f.changesLogic ? ["  _Asks for a logic change._"] : []), `  ${f.issue}`];
     if (f.fix) lines.push(`  \`\`\`suggestion\n  ${f.fix}\n  \`\`\``);
     return lines.join("\n");
 }

@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 191 (2026-12-06)
+
+**TAI-838 (Dev TAI-839): a review that asks for more than a minor logic change leans toward requesting changes.** The second half of the human's ruling after PRs 80 to 83 (the first half is TAI-836, rev 190).
+
+* A finding may carry `changesLogic: true`. A review with such a finding (not a `good` one) that leans `approve` is refused by `parseReviewFindings`, with a message saying to lean `requestChanges` or `neither`, or to drop the flag for a text, comment or very minor change. The write-up marks the finding "Asks for a logic change", and the numbered next steps mark `post and request changes` as suggested, since they follow the leaning.
+* The Code Reviewer persona and `review-prep`'s findings description say so. It stays a leaning: the human decides.
+* Unattended reviewer: its bar is unchanged (a critical finding), and each fix it makes is reviewed in the next round, so a logic change is not merged without a review. Its prompt tells it to leave `changesLogic` off every finding, since the flag would fail its own `approve` leaning (PR 85 review). The ticket's AC-2 said otherwise and is amended on the ticket.
+
 ## rev 190 (2026-12-06)
 
 **TAI-836 (Dev TAI-837): a fix pushed after approval: text and very minor code changes merge with `force=true`, a logic change is re-reviewed.** The human's ruling after PRs 80 to 83.
