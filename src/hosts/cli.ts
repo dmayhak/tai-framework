@@ -25,7 +25,7 @@
  * not a settled design; revisit if a real multi-project/multi-backend need shows up.
  */
 
-import { LOGIC_CHANGE, MINOR_FIX } from "../core/git/force-after-push.js";
+import { LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../core/git/force-after-push.js";
 import {
     toHumanId,
     toIssueKey,
@@ -813,7 +813,7 @@ export function renderMergeRefused(blockers: readonly string[], personaId: strin
         ...blockers.map((b) => `- ${b}`),
         "",
         "Get what is missing (a fresh approval, the request-changes withdrawn, the tier finished, the UAT signed off) and run the merge again. " +
-            `To merge anyway, add \`force=true\`: it leaves a stamped override comment on the PR. Use it for a very minor fix pushed after the approval (${MINOR_FIX}); ${LOGIC_CHANGE}; for anything else, only when the human says so.`,
+            `To merge anyway, add \`force=true\`: it leaves a stamped override comment on the PR. Use it for a very minor fix pushed after the approval (${MINOR_FIX}); ${LOGIC_CHANGE}; ${UNSURE}; for anything else, only when the human says so.`,
     ].join("\n");
 }
 
@@ -1359,7 +1359,7 @@ export function parseIssueUpdatePatch(fields: Readonly<Record<string, string>>):
  *  merge reads ALL of it -- including a second reviewer's and anything after the last commit --
  *  before deciding. Full bodies on purpose (the point is that they get READ, not skimmed). Ends with
  *  the decision prompt; this is surfacing, never a gate -- whether a comment is actionable is a
- *  judgment call (the human's 2026-10-02 policy: very minor -> fix, test, merge; review-worthy -> ask).
+ *  judgment call (the human's policy: a very minor fix -> fix, test, push, merge with force=true; a logic change -> re-review; a design question -> ask; TAI-836).
  *  TAI-462: a pushed fix makes the approval stale, so that merge now needs `force=true`. */
 export function renderPullRequestComments(prId: string, comments: readonly PullRequestComment[]): string {
     if (comments.length === 0) {
@@ -1383,7 +1383,7 @@ export function renderPullRequestComments(prId: string, comments: readonly PullR
         "Before merging, decide for EACH comment above: fix it (only if it is a very minor fix: " + MINOR_FIX + " -- " +
             "then run the tests, push, and note it on the PR; that push makes the approval stale, so merge with force=true, " +
             "which records the override on the PR), file a ticket for it, or skip it with a stated reason. " +
-            "Anything review-worthy is NOT merged automatically: " + LOGIC_CHANGE + "; for a design question, " +
+            "Anything review-worthy is NOT merged automatically: " + LOGIC_CHANGE + "; " + UNSURE + "; for a design question, " +
             "ask the human first. Verify a reviewer's factual claims before acting on them."
     );
     return lines.join("\n");

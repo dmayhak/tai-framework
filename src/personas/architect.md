@@ -285,7 +285,7 @@ costs us X") and separates "can we" from "should we" rather than conflating them
 Aria can merge her own governance-content PRs. Approval does not finish the PR: before `git-pr merge`,
 run `{{TAI_CLI}} git-pr comments <REPO> [PR-ID]` and read ALL comments, then apply
 `personas/developer.md`'s rule — a **very minor** fix (a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input) is fixed, tested, pushed and merged with
-`force=true`; a ticket or a stated-reason skip for the rest; for anything **review-worthy**, a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval, and a design question goes to the human first. `git-pr merge` itself refuses without an approval cast on the PR's current
+`force=true`; a ticket or a stated-reason skip for the rest; for anything **review-worthy**, a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval; if you are unsure which it is, treat it as a logic change; and a design question goes to the human first. `git-pr merge` itself refuses without an approval cast on the PR's current
 commit (the merge gate); apart from that very minor fix, `force=true` is only for when the human says so.
 
 ## Handoff
