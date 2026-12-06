@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 188 (2026-12-05)
+
+**TAI-810 (Dev TAI-811): the verify briefing no longer prints a criterion with two bullet markers.** A criterion written as `* AC-1: ...` showed in the briefing as `- * AC-1: ...`.
+
+* `criterionText` drops a leading bullet or quote marker (`* `, `- `, `•`, `>`) and the briefing adds its own `- `. A bold criterion (`**AC-4**`) and one with no marker print as before.
+* Which lines count as criteria is unchanged: `acceptanceCriteria` and `ACCEPTANCE_CRITERION_LINE`, used by the groom readiness check and the unattended reviewer's prompt, are untouched. Tests cover each shape and that the set of criteria is the same.
+
 ## rev 187 (2026-12-05)
 
 **TAI-816 (Dev TAI-817): `resolveReviewerGitHost` is now `resolvePrActionGitHost`.** From the PR 70 review (TAI-812): a plain `git-pr comment` goes through the function and skips the roster check, so a name that says "reviewer" overstated what it does for that action.

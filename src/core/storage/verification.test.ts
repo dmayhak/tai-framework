@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { acceptanceCriteria, findNotVerified, findReadyToClose, hasVerification, isVerification, latestVerification, unverifiedCloseNote } from "./verification.js";
+import { acceptanceCriteria, criterionText, findNotVerified, findReadyToClose, hasVerification, isVerification, latestVerification, unverifiedCloseNote } from "./verification.js";
 import { StoryType, SubtaskType } from "../schema/story-schema.js";
 import type { Comment, HumanId } from "./interface.js";
 
@@ -51,6 +51,26 @@ describe("acceptanceCriteria", () => {
     it("is empty without a description or without criteria", () => {
         assert.deepEqual(acceptanceCriteria(undefined), []);
         assert.deepEqual(acceptanceCriteria("no criteria here"), []);
+    });
+});
+
+describe("criterionText (TAI-811)", () => {
+    it("drops a leading bullet or quote marker and keeps the rest", () => {
+        assert.equal(criterionText("* AC-1: text"), "AC-1: text");
+        assert.equal(criterionText("- AC-1: text"), "AC-1: text");
+        assert.equal(criterionText("• AC-1: text"), "AC-1: text");
+        assert.equal(criterionText("> * AC-1: text"), "AC-1: text");
+    });
+
+    it("leaves a line with no marker, and a bold one, as it was", () => {
+        assert.equal(criterionText("AC-2: text"), "AC-2: text");
+        assert.equal(criterionText("**AC-4** bold"), "**AC-4** bold");
+        assert.equal(criterionText("__AC-5__ bold"), "__AC-5__ bold");
+    });
+
+    it("does not change which lines are criteria", () => {
+        const description = "* AC-1 a\n- AC-2 b\n**AC-3** c\nAC-4 d\nnot one";
+        assert.equal(acceptanceCriteria(description).length, 4);
     });
 });
 

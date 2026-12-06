@@ -119,7 +119,7 @@ describe("renderVerifyBody", () => {
 
     it("lists the numbered criteria, the PR with its diff, and the posting instructions", () => {
         const out = renderVerifyBody({ persona, story: issue(), pullRequests: [row()] });
-        assert.match(out, /## Acceptance criteria\n\n- \* AC-1 first thing\n- \* AC-2 second thing/);
+        assert.match(out, /## Acceptance criteria\n\n- AC-1 first thing\n- AC-2 second thing/);
         assert.match(out, /### TAI-2 — PR 10 on acme\/widgets \(merged\)/);
         assert.ok(out.includes("+added line"));
         assert.match(out, /Assume each criterion is NOT met until the code proves it/);
