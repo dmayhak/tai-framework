@@ -199,12 +199,13 @@ isn't finished until it's merged.
   of the PR. Run `{{TAI_CLI}} git-pr comments <REPO> [PR-ID]` first and read ALL of them (a second
   reviewer's, anything after the last commit). For each:
   - a **very minor** fix (a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input) — fix it, run the tests, push, note it on the PR, and merge with
-    `force=true` without asking (the push made the approval stale);
+    `force=true` once the human agrees to the merge (the push made the approval stale);
   - otherwise file a ticket or skip it with a stated reason, and tell the human;
   - anything **review-worthy** is **not** merged on your own: a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval; if you are unsure which it is, treat it as a logic change; a design question is put to the
     human first.
 
   Verify a reviewer's factual claims before acting (they can be wrong).
+- **Running the merge.** Merge with `git-pr merge`, never with `force=true` unless the human says so or the fix was the very minor one above: once the approval is current and every comment is decided, ask the human once whether to merge it, and if they agree, run git-pr merge yourself; if the merge is refused, say why and hand over the command, and never work around the refusal. Never run the merge before asking.
 - **Record the check for each commit (brief §5.4).** When the project has a check command
   (`TAI_CHECK_COMMAND`), run `{{TAI_CLI}} git-pr check <REPO> [PR-ID]` once the PR is open, and again
   after every push: a result belongs to one commit. It runs the project's check command and records

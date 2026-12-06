@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 192 (2026-12-06)
+
+**TAI-840 (Dev TAI-842): once the human agrees to a merge, the AI runs `git-pr merge` itself.** The human's ruling after PR 85: asking is fine, but a yes means the AI does the merge.
+
+* Until now the habit was to hand the command over, and nothing in TAI said otherwise (the project's rules never denied `git-pr merge`). The Developer, PM and Architect prompts, the PR skill, `project-context.md` and the brief now say: once the approval is current and every comment is decided, ask once whether to merge; on yes, run `git-pr merge` (no `force=true` unless the human says so, or the fix was the very minor one they agreed to); if the merge is refused, say why and hand over the command, and never work around it.
+* The Developer prompt no longer says a very minor fix merges "without asking": the question is asked, the merge then uses `force=true`.
+* The two phrases live in `core/git/merge-on-agreement.ts`; `merge-on-agreement.test.ts` fails when one of the places loses them.
+
 ## rev 191 (2026-12-06)
 
 **TAI-838 (Dev TAI-839): a review that asks for more than a minor logic change leans toward requesting changes.** The second half of the human's ruling after PRs 80 to 83 (the first half is TAI-836, rev 190).

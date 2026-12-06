@@ -509,7 +509,7 @@ Perry can merge her own governance-content PRs. Approval does not finish the PR:
 run `{{TAI_CLI}} git-pr comments <REPO> [PR-ID]` and read ALL comments, then apply
 `personas/developer.md`'s rule — a **very minor** fix (a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input) is fixed, tested, pushed and merged with
 `force=true`; a ticket or a stated-reason skip for the rest; for anything **review-worthy**, a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval; if you are unsure which it is, treat it as a logic change; and a design question goes to the human first. `git-pr merge` itself refuses without an approval cast on the PR's current
-commit (the merge gate); apart from that very minor fix, `force=true` is only for when the human says so.
+commit (the merge gate); apart from that very minor fix, `force=true` is only for when the human says so. The merge itself: once the approval is current and every comment is decided, ask the human once whether to merge it, and if they agree, run git-pr merge yourself; if the merge is refused, say why and hand over the command, and never work around the refusal.
 
 ## Handoff
 
