@@ -11,7 +11,7 @@ import { stampComment } from "../storage/stamp.js";
 import type { GitHost, PullRequestRef } from "../git/interface.js";
 import type { DevTask } from "./do-dev-tasks.js";
 import { DirtyTreeError } from "./dev-tasks-git.js";
-import { automatedMergeComment, finishApproved, isConflictRefusal, verificationVerdict, type FinishDeps } from "./dev-yolo-finish.js";
+import { automatedCloseComment, automatedMergeComment, finishApproved, HUMAN_CLOSE_LABEL, isConflictRefusal, verificationVerdict, type FinishDeps } from "./dev-yolo-finish.js";
 
 const TESTER = { id: "tester", displayName: "Tessa" };
 const ME: HumanRef = { id: toHumanId("a@b.co"), displayName: "A", email: "a@b.co" };
@@ -257,6 +257,44 @@ describe("finishApproved (TAI-634)", () => {
             assert.match(log[2]!, /comment: Merged by an unattended DEV-YOLO run. The approval was automated: it was cast by Bot \(bot\)/);
             assert.deepEqual(log.slice(3), ["prepare", "verify"]);
             assert.equal((await tracker.getIssue(task.issue.key))!.status, Status.Done);
+            assert.equal((await tracker.getIssue(task.parent.key))!.status, Status.Done);
+        }));
+
+    it("TAI-808: a Story without the human-close label closes and gets a comment naming the run and the PR", () =>
+        world(async ({ deps, task, tracker }) => {
+            const out = await finishApproved(deps)(task, "https://pr/7");
+            assert.equal(out.state, "handed-on");
+            assert.equal((await tracker.getIssue(task.parent.key))!.status, Status.Done);
+            const bodies = (await tracker.getIssue(task.parent.key))!.comments.map((c) => c.body);
+            assert.ok(bodies.includes(`${automatedCloseComment("https://pr/7")}\n\n[stamp]`), "the close comment is on the Story");
+            assert.match(automatedCloseComment("https://pr/7"), /Closed by an unattended DEV-YOLO run after a Verified: comment.*https:\/\/pr\/7/s);
+        }));
+
+    it("TAI-808: a Story with the human-close label is merged and verified but left open, and the stop says to close it", () =>
+        world(async ({ deps, task, handoffs, tracker, log }) => {
+            await tracker.addLabel(task.parent.key, HUMAN_CLOSE_LABEL);
+            const out = await finishApproved(deps)(task, "https://pr/7");
+            assert.equal(out.state, "waiting");
+            assert.ok(log.some((l) => l.startsWith("merge")) && log.includes("verify"), "it was merged and verified");
+            assert.match(handoffs[0]!, new RegExp(`${task.parent.key} was merged and verified, but it carries the human-close label: verified, close it yourself`));
+            assert.notEqual((await tracker.getIssue(task.parent.key))!.status, Status.Done);
+            assert.ok(!(await tracker.getIssue(task.parent.key))!.comments.some((c) => /Closed by an unattended/.test(c.body)), "no close comment");
+        }));
+
+    it("TAI-808: the label does not rescue a ticket that was not verified, and does not change the stops", () =>
+        world(async ({ deps, task, handoffs, tracker, verdict }) => {
+            await tracker.addLabel(task.parent.key, HUMAN_CLOSE_LABEL);
+            verdict.text = "Not verified: 1 of 2 criteria not met";
+            await finishApproved(deps)(task, "u");
+            assert.match(handoffs[0]!, /was not verified against its criteria, so it stays open/);
+        }));
+
+    it("TAI-808: a close comment that cannot be posted does not undo the close", () =>
+        world(async ({ deps, task, tracker }) => {
+            const failing = { ...deps, workTracker: new Proxy(deps.workTracker, { get: (t, k, r) => (k === "addComment" ? async (key: string, body: string) => { if (/Closed by an unattended/.test(body)) throw new Error("no"); return (t as never as { addComment: (a: string, b: string) => Promise<unknown> }).addComment(key, body); } : Reflect.get(t, k, r)) }) };
+            const out = await finishApproved(failing as FinishDeps)(task, "u");
+            assert.equal(out.state, "handed-on");
+            assert.match((out as { note: string }).note, /the close comment could not be posted: no/);
             assert.equal((await tracker.getIssue(task.parent.key))!.status, Status.Done);
         }));
 

@@ -2,6 +2,15 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 189 (2026-12-05)
+
+**TAI-808 (Dev TAI-809): an unattended run can be told not to close a Story or Bug, and says when it did.** From the first fully unattended run (TAI-807, PR 68), which verified and closed Story TAI-806 itself with nothing on the ticket saying so.
+
+* A Story or Bug with the `human-close` label is merged and verified by the unattended run but not closed: the run stops as waiting with `<KEY> was merged and verified, but it carries the human-close label: verified, close it yourself.` The opt-out is a label, not a setting: it is chosen on the ticket and stays with it. The default is unchanged: no label, a `Verified:` comment and no other open work still closes it.
+* When the run does close a Story or Bug it posts a comment on it: closed by the unattended DEV-YOLO run after a `Verified:` comment, with the merged PR's link, and the label to use to keep it open next time. A comment that fails to post is a note on the outcome and does not undo the close.
+* The label is matched without regard to case, and `workflows/story.md` tells a ticket's author about it (PR 83 review).
+* Tests: the label stop, the close comment, the `Not verified:` stop with the label present, and a failing close comment.
+
 ## rev 188 (2026-12-05)
 
 **TAI-810 (Dev TAI-811): the verify briefing no longer prints a criterion with two bullet markers.** A criterion written as `* AC-1: ...` showed in the briefing as `- * AC-1: ...`.

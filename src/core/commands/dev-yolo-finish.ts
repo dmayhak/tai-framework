@@ -35,7 +35,7 @@ function minutes(ms: number): string {
 
 export interface FinishDeps {
     readonly gitHost: Pick<GitHost, "getPullRequest" | "getCommitStatuses" | "listPullRequestActivity" | "mergePullRequest" | "addPullRequestComment">;
-    readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "getIssue" | "transition">;
+    readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "getIssue" | "transition" | "addComment">;
     readonly projectKey: string;
     /** The PR for this ticket, as found for the review. */
     readonly pullRequest: (task: DevTask) => Promise<PullRequestRef>;
@@ -69,6 +69,14 @@ export function isConflictRefusal(reason: string): boolean {
 /** The merge comment: it says the approval was automated, by whom, and on which commit. */
 export function automatedMergeComment(reviewer: Pick<HumanRef, "id" | "displayName">, commit: string): string {
     return `Merged by an unattended DEV-YOLO run. The approval was automated: it was cast by ${reviewer.displayName} (${String(reviewer.id)}), the automated reviewer, on commit ${commit}. The merge went through the merge gate; nothing was forced.`;
+}
+
+/** TAI-808: the label that keeps an unattended run from closing a Story or Bug: a person closes it after the run has merged and verified it. */
+export const HUMAN_CLOSE_LABEL = "human-close";
+
+/** TAI-808: the comment an unattended run leaves on a Story or Bug it closed. */
+export function automatedCloseComment(prUrl: string): string {
+    return `Closed by an unattended DEV-YOLO run after a Verified: comment on this ticket, with no other work on it open. The merged PR: ${prUrl}. To keep a ticket open for a person next time, give it the \`${HUMAN_CLOSE_LABEL}\` label.`;
 }
 
 /** The verdict in a comment: `Verified:` or `Not verified:` as the comment's first line (blank lines or markup may precede it); a later line never counts. */
@@ -208,10 +216,20 @@ export function finishApproved(deps: FinishDeps): (task: DevTask, prUrl: string)
             if (openSiblings.length > 0) {
                 return await say(`${task.parent.key} was verified, but other work on it is still open (${openSiblings.map((i) => i.key).join(", ")}), so it stays open.`, "finish that work, then close the Story.");
             }
+            // TAI-808: a ticket labelled for a person to close is verified and left open, and the stop names it.
+            if (story?.labels.some((l) => l.toLowerCase() === HUMAN_CLOSE_LABEL)) {
+                return await say(`${task.parent.key} was merged and verified, but it carries the ${HUMAN_CLOSE_LABEL} label: verified, close it yourself.`, `close ${task.parent.key} when you have looked at it.`);
+            }
             try {
                 await deps.workTracker.transition(task.parent.key, Status.Done);
             } catch (err) {
                 return await say(`${task.parent.key} was verified but could not be closed: ${errorText(err)}.`, `close ${task.parent.key} by hand.`);
+            }
+            // TAI-808: a close the run made is said on the ticket; a comment that cannot be posted does not undo the close.
+            try {
+                await deps.workTracker.addComment(task.parent.key, deps.stamp(automatedCloseComment(prUrl)));
+            } catch (err) {
+                notes.push(`the close comment could not be posted: ${errorText(err)}`);
             }
             return { state: "handed-on", note: `merged ${prUrl}, verified and closed ${task.parent.key}${notes.length ? ` (${notes.join("; ")})` : ""}` };
         } catch (err) {

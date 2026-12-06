@@ -24,7 +24,7 @@ import { pausedAwareHandoff, wasPausedOnLimit, type UsageLimitLatch } from "./us
 export interface YoloWiring {
     readonly gitHost: GitHost;
     readonly repos: readonly RepoId[];
-    readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "getIssue" | "transition">;
+    readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "getIssue" | "transition" | "addComment">;
     readonly docStore: DocStore;
     readonly spaceKey: string;
     readonly projectKey: string;
