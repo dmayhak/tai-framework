@@ -124,3 +124,4 @@ surface yet.
 - The hand-off comment: TAI-489.
 - Unblocking human-gated work: TAI-389/TAI-395. It rarely applies to Cole; the line is identical in
   every persona doc on purpose, and a test checks for it.
+- A finding that asks for more than a minor logic change leans the review toward `requestChanges` (`changesLogic`): TAI-838, the human's ruling of 2026-12-06 after PRs 80 to 83, the other half of TAI-836 (a text or very minor fix may merge with `force=true`; a logic change is reviewed again). It stays a leaning, so the human still decides.
