@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-05 (rev 189). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-06 (rev 190). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -1058,8 +1058,8 @@ decision.**
   `git-pr merge … force=true` merges past rules 1 to 5 (never rule 6: no CI run, a failed or a running status) and leaves a stamped `Merge-gate override:`
   comment on the PR listing what was not met. It **replaces the old "very minor fix → fix, test, merge"
   judgment rule**: a fix pushed after approval makes that approval stale, so the merge is refused; for a very
-  minor fix (a typo or wording, no behavior change) the one merging uses `force=true` and the override is on
-  record. For anything else, `force=true` is used only when the human says so. Observed on Bitbucket (scratch
+  minor fix (a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input) the one merging uses `force=true` and the override is on
+  record (TAI-836, the human's ruling of 2026-12-06): a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval; if you are unsure which it is, treat it as a logic change. The review footer, the merge refusal, the Developer, PM and Architect prompts, the PR skill and `project-context.md` carry the same three phrases, kept in `core/git/force-after-push.ts` and pinned by a test. For anything else, `force=true` is used only when the human says so. Observed on Bitbucket (scratch
   repo PR 12, 2026-10-08): a withdrawn approval or request-changes disappears from the feed, a request-changes
   replaces the same user's approval, and a PR author can request changes on their own PR.
 - **`Dev` → Done has two triggers:** `git-pr merge` moves the linked `Dev` subtask to Done in the same call

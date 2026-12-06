@@ -43,7 +43,9 @@ refuses it, and `force=true` is the human's override, recorded as a comment on t
   a new linked Bug.
 - **TAI-462:** the merge gate. A fix pushed after approval makes the approval stale, so the old "very
   minor fix: fix, test, merge" judgment rule became "merge with `force=true`", with the override on
-  record on the PR.
+  record on the PR. **TAI-836 (2026-12-06):** the human widened it: a text, comment or title wording
+  change, a rename or a very minor code change that cannot change what the code does for any input is
+  forced through; a logic change is pushed and re-reviewed, and doubt counts as a logic change.
 - **TAI-507:** the gate also waits for UAT unless the subtask carries `uat-after-merge`.
 
 Merging one's own PR is not self-certification: the approval already happened as a separate review
