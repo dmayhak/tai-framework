@@ -25,6 +25,7 @@
  * not a settled design; revisit if a real multi-project/multi-backend need shows up.
  */
 
+import { LOGIC_CHANGE, MINOR_FIX } from "../core/git/force-after-push.js";
 import {
     toHumanId,
     toIssueKey,
@@ -812,8 +813,7 @@ export function renderMergeRefused(blockers: readonly string[], personaId: strin
         ...blockers.map((b) => `- ${b}`),
         "",
         "Get what is missing (a fresh approval, the request-changes withdrawn, the tier finished, the UAT signed off) and run the merge again. " +
-            "To merge anyway, add `force=true`: it leaves a stamped override comment on the PR. Use it for a very minor " +
-            "fix pushed after the approval (a typo or wording, no behavior change); for anything else, only when the human says so.",
+            `To merge anyway, add \`force=true\`: it leaves a stamped override comment on the PR. Use it for a very minor fix pushed after the approval (${MINOR_FIX}); ${LOGIC_CHANGE}; for anything else, only when the human says so.`,
     ].join("\n");
 }
 
@@ -1380,10 +1380,10 @@ export function renderPullRequestComments(prId: string, comments: readonly PullR
     });
     lines.push(
         "---",
-        "Before merging, decide for EACH comment above: fix it (only if very minor -- a typo or wording, no behavior change -- " +
+        "Before merging, decide for EACH comment above: fix it (only if it is a very minor fix: " + MINOR_FIX + " -- " +
             "then run the tests, push, and note it on the PR; that push makes the approval stale, so merge with force=true, " +
             "which records the override on the PR), file a ticket for it, or skip it with a stated reason. " +
-            "Anything review-worthy (a behavior change, a logic or parity finding, a design question) is NOT merged automatically: " +
+            "Anything review-worthy is NOT merged automatically: " + LOGIC_CHANGE + "; for a design question, " +
             "ask the human first. Verify a reviewer's factual claims before acting on them."
     );
     return lines.join("\n");

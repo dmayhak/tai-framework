@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 190 (2026-12-06)
+
+**TAI-836 (Dev TAI-837): a fix pushed after approval: text and very minor code changes merge with `force=true`, a logic change is re-reviewed.** The human's ruling after PRs 80 to 83.
+
+* Before: `force=true` after a push was for a typo, wording or rename with no behaviour change, and anything review-worthy went to the human. Now a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input is fixed, tested, pushed and merged with `force=true`; a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, and not merged on the stale approval; a design question still goes to the human first.
+* One statement of the rule, `core/git/force-after-push.ts`, used by the review-comments footer, the merge refusal and the PR skill; the Developer, PM and Architect prompts, `project-context.md` and the brief carry the same two phrases, and `force-after-push.test.ts` fails when one of them keeps the old wording or loses the new.
+
 ## rev 189 (2026-12-05)
 
 **TAI-808 (Dev TAI-809): an unattended run can be told not to close a Story or Bug, and says when it did.** From the first fully unattended run (TAI-807, PR 68), which verified and closed Story TAI-806 itself with nothing on the ticket saying so.

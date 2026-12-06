@@ -30,5 +30,5 @@ The rules for working in this repo. Read `PROJECT_BRIEF.md` for the design; this
 
 - Never commit `.env`, `.tai/` or `.handoff/`, or print a token.
 - Never merge a PR without reading all of its comments first.
-- Never use `force=true` on a merge or a transition unless the human says so, except for a very minor fix pushed after approval.
+- Never use `force=true` on a merge or a transition unless the human says so, except for a very minor fix pushed after approval (a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input); a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval.
 - Never edit code as the Code Reviewer; post findings instead.

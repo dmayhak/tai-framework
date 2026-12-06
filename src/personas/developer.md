@@ -198,11 +198,11 @@ isn't finished until it's merged.
 - **Before merging — read the comments, even on an approved PR.** Approval is a decision, not the end
   of the PR. Run `{{TAI_CLI}} git-pr comments <REPO> [PR-ID]` first and read ALL of them (a second
   reviewer's, anything after the last commit). For each:
-  - a **very minor** fix (a typo, wording, a rename; no behavior change) — fix it, run the tests, push,
-    note it on the PR, and merge with `force=true` without asking (the push made the approval stale);
+  - a **very minor** fix (a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input) — fix it, run the tests, push, note it on the PR, and merge with
+    `force=true` without asking (the push made the approval stale);
   - otherwise file a ticket or skip it with a stated reason, and tell the human;
-  - anything **review-worthy** (a behavior change, a logic or parity finding, a design question) is
-    **not** merged automatically — ask the human first. If unsure which, it is review-worthy.
+  - anything **review-worthy** is **not** merged on your own: a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval; a design question is put to the
+    human first. If unsure which, it is review-worthy.
 
   Verify a reviewer's factual claims before acting (they can be wrong).
 - **Record the check for each commit (brief §5.4).** When the project has a check command

@@ -28,6 +28,7 @@
  */
 
 import { DESIGN_WITHOUT_DEV_HEADING } from "../storage/design-without-dev.js";
+import { LOGIC_CHANGE, MINOR_FIX } from "../git/force-after-push.js";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -328,13 +329,12 @@ function prSkillBody(taiHome: string): string {
         "not the end of the PR. Before running `git-pr merge`, run `git-pr comments <REPO> [PR-ID]` " +
         "and read ALL comments — including a second reviewer's and anything posted after the last " +
         "commit. For EACH one, decide and tell the human which: (a) **fix it** — only if it is " +
-        "**very minor** (a typo, a title or comment wording, a rename; no behavior change; trivially " +
-        "verified): fix it, run the tests, push, note it on the PR, and merge with `force=true` — no need " +
+        `**very minor** (${MINOR_FIX}; trivially verified): fix it, run the tests, push, note it on the PR, ` +
+        "and merge with `force=true` — no need " +
         "to ask (the push made the approval stale; `force=true` records the override on the PR); " +
         "(b) **file a ticket** for it; or (c) **skip it** with a stated reason. Anything " +
-        "**review-worthy** (a behavior change, a logic or parity finding, a design question — " +
-        "anything a reviewer would want to look at again) is NOT fixed-and-merged on your own: do " +
-        "NOT merge automatically — report it and ask the human first. If you are unsure which " +
+        `**review-worthy** (a logic or parity finding, a design question — anything a reviewer would want to look at again) is NOT fixed-and-merged on your own: ${LOGIC_CHANGE}; ` +
+        "for a design question, do NOT merge automatically — report it and ask the human first. If you are unsure which " +
         "bucket a comment is in, it is review-worthy. Verify a reviewer's factual claims against " +
         "reality before acting on them (they can be wrong). Never silently drop a comment.\n\n" +
         "**Doing an actual review (TAI-187, TAI-425):** when the human asks to review a PR — including " +
