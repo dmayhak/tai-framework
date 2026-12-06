@@ -8,7 +8,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 * A finding may carry `changesLogic: true`. A review with such a finding (not a `good` one) that leans `approve` is refused by `parseReviewFindings`, with a message saying to lean `requestChanges` or `neither`, or to drop the flag for a text, comment or very minor change. The write-up marks the finding "Asks for a logic change", and the numbered next steps mark `post and request changes` as suggested, since they follow the leaning.
 * The Code Reviewer persona and `review-prep`'s findings description say so. It stays a leaning: the human decides.
-* Unattended reviewer: its prompt tells it to leave `changesLogic` off every finding, since the flag would fail its own `approve` leaning (PR 85 review). Unattended reviewer: unchanged by decision of this ticket's author, to be confirmed by the human. Its bar is a critical finding, and each fix it makes is reviewed in the next round, so a logic change is not merged without a review. The ticket's AC-2 said otherwise and is amended on the ticket.
+* Unattended reviewer: its bar is unchanged (a critical finding), and each fix it makes is reviewed in the next round, so a logic change is not merged without a review. Its prompt tells it to leave `changesLogic` off every finding, since the flag would fail its own `approve` leaning (PR 85 review). The ticket's AC-2 said otherwise and is amended on the ticket.
 
 ## rev 190 (2026-12-06)
 
