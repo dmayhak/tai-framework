@@ -201,7 +201,7 @@ isn't finished until it's merged.
   - a **very minor** fix (a text, comment or title wording change, a rename, or a very minor code change that cannot change what the code does for any input) — fix it, run the tests, push, note it on the PR, and merge with
     `force=true` once the human agrees to the merge (the push made the approval stale);
   - otherwise file a ticket or skip it with a stated reason, and tell the human;
-  - anything **review-worthy** is **not** merged on your own: a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval; if you are unsure which it is, treat it as a logic change; a design question is put to the
+  - anything **review-worthy** is **not** merged on your own: a logic change (anything that changes what the code does for some input) is pushed and re-reviewed, not merged on the stale approval; if you are unsure which it is, treat it as a logic change; force=true never overrides the host's own required-review rule: where the host requires a current approval, push the fix and get a re-review like any other change; a design question is put to the
     human first.
 
   Verify a reviewer's factual claims before acting (they can be wrong).

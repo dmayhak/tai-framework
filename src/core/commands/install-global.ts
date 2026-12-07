@@ -28,7 +28,7 @@
  */
 
 import { DESIGN_WITHOUT_DEV_HEADING } from "../storage/design-without-dev.js";
-import { LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../git/force-after-push.js";
+import { HOST_RULE, LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../git/force-after-push.js";
 import { ASK_THEN_MERGE, REFUSED_MERGE } from "../git/merge-on-agreement.js";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -334,7 +334,7 @@ function prSkillBody(taiHome: string): string {
         "and merge with `force=true` — no need " +
         "to ask (the push made the approval stale; `force=true` records the override on the PR); " +
         "(b) **file a ticket** for it; or (c) **skip it** with a stated reason. Anything " +
-        `**review-worthy** (a logic or parity finding, a design question — anything a reviewer would want to look at again) is NOT fixed-and-merged on your own: ${LOGIC_CHANGE}; ${UNSURE}; ` +
+        `**review-worthy** (a logic or parity finding, a design question — anything a reviewer would want to look at again) is NOT fixed-and-merged on your own: ${LOGIC_CHANGE}; ${UNSURE}; ${HOST_RULE}; ` +
         "for a design question, do NOT merge automatically — report it and ask the human first. If you are unsure which " +
         "bucket a comment is in, it is review-worthy. Verify a reviewer's factual claims against " +
         "reality before acting on them (they can be wrong). Never silently drop a comment.\n\n" +

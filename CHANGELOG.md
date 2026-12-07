@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 193 (2026-12-06)
+
+**TAI-846 (Dev TAI-847): `force=true` never overrides the host's required-review rule, and a refusal says so.** Found when PR 86's merge with `force=true` after a text-only fix was refused by GitHub ("At least 1 approving review is required").
+
+* The force rule (the review footer, the merge refusal, the Developer, PM and Architect prompts, the PR skill, `project-context.md` and the brief) now carries a fourth phrase, `HOST_RULE` in `core/git/force-after-push.ts`: where the host requires a current approval, a very minor fix is pushed and re-reviewed like any other change. `force-after-push.test.ts` pins it.
+* A "Merge denied" whose reason names a required approving review now adds one note saying the host refused it, `force=true` cannot help, and to get a re-review then merge again.
+* The TAI merge gate and `force=true` behavior are unchanged.
+
 ## rev 192 (2026-12-06)
 
 **TAI-840 (Dev TAI-842): once the human agrees to a merge, the AI runs `git-pr merge` itself.** The human's ruling after PR 85: asking is fine, but a yes means the AI does the merge.
