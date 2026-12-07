@@ -29,6 +29,7 @@
 
 import { DESIGN_WITHOUT_DEV_HEADING } from "../storage/design-without-dev.js";
 import { LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../git/force-after-push.js";
+import { ASK_THEN_MERGE, REFUSED_MERGE } from "../git/merge-on-agreement.js";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -337,6 +338,7 @@ function prSkillBody(taiHome: string): string {
         "for a design question, do NOT merge automatically — report it and ask the human first. If you are unsure which " +
         "bucket a comment is in, it is review-worthy. Verify a reviewer's factual claims against " +
         "reality before acting on them (they can be wrong). Never silently drop a comment.\n\n" +
+        `**Running the merge (TAI-840):** ${ASK_THEN_MERGE}; ${REFUSED_MERGE}. Never run the merge before asking.\n\n` +
         "**Doing an actual review (TAI-187, TAI-425):** when the human asks to review a PR — including " +
         "picking a numbered \"PRs ready for your review\" line from `/tai-ready`'s or this skill's own list — " +
         "run EXACTLY this and read its full output (in Claude Code that means inside a subagent: see **Fresh context** below before you run it yourself):\n\n" +
