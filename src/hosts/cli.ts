@@ -25,7 +25,7 @@
  * not a settled design; revisit if a real multi-project/multi-backend need shows up.
  */
 
-import { LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../core/git/force-after-push.js";
+import { HOST_RULE, LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../core/git/force-after-push.js";
 import {
     toHumanId,
     toIssueKey,
@@ -813,7 +813,7 @@ export function renderMergeRefused(blockers: readonly string[], personaId: strin
         ...blockers.map((b) => `- ${b}`),
         "",
         "Get what is missing (a fresh approval, the request-changes withdrawn, the tier finished, the UAT signed off) and run the merge again. " +
-            `To merge anyway, add \`force=true\`: it leaves a stamped override comment on the PR. Use it for a very minor fix pushed after the approval (${MINOR_FIX}); ${LOGIC_CHANGE}; ${UNSURE}; for anything else, only when the human says so.`,
+            `To merge anyway, add \`force=true\`: it leaves a stamped override comment on the PR. Use it for a very minor fix pushed after the approval (${MINOR_FIX}); ${LOGIC_CHANGE}; ${UNSURE}; ${HOST_RULE}; for anything else, only when the human says so.`,
     ].join("\n");
 }
 
@@ -821,6 +821,12 @@ export function renderMergeRefused(blockers: readonly string[], personaId: strin
 function requiredApprovalsFromEnv(): { readonly requiredApprovals?: number } {
     const n = Number(process.env["TAI_PR_REQUIRED_APPROVALS"]);
     return process.env["TAI_PR_REQUIRED_APPROVALS"] && Number.isFinite(n) && n >= 0 ? { requiredApprovals: n } : {};
+}
+
+/** TAI-846: a host that refuses a merge for a missing approving review (GitHub's required-review rule) is not bypassed by `force=true`; say so and what to do. */
+export function hostApprovalRefusalNote(reason: string): string | undefined {
+    if (!/approving review.*required|required.*approving review|review is required/i.test(reason)) return undefined;
+    return `The host's required-review rule refused this, not TAI's merge gate, so force=true cannot help. Push any fix, get a re-review on the current commit, then run the merge again (${HOST_RULE}).`;
 }
 
 function renderGitMutationResult(
@@ -841,6 +847,8 @@ function renderGitMutationResult(
         return lines.join("\n");
     }
     const lines = [`# Merge denied (as ${personaId})`, "", result.reason];
+    const hostNote = hostApprovalRefusalNote(result.reason);
+    if (hostNote) lines.push("", hostNote);
     // TAI-217/219: a merge-conflict denial specifically — posted a "Rebase needed:" comment
     // on the linked issue (best-effort, same correlation as the success path above), and
     // surfaces `git-pr unapprove` as a SUGGESTION only — never run automatically, a
@@ -1383,7 +1391,7 @@ export function renderPullRequestComments(prId: string, comments: readonly PullR
         "Before merging, decide for EACH comment above: fix it (only if it is a very minor fix: " + MINOR_FIX + " -- " +
             "then run the tests, push, and note it on the PR; that push makes the approval stale, so merge with force=true, " +
             "which records the override on the PR), file a ticket for it, or skip it with a stated reason. " +
-            "Anything review-worthy is NOT merged automatically: " + LOGIC_CHANGE + "; " + UNSURE + "; for a design question, " +
+            "Anything review-worthy is NOT merged automatically: " + LOGIC_CHANGE + "; " + UNSURE + "; " + HOST_RULE + "; for a design question, " +
             "ask the human first. Verify a reviewer's factual claims before acting on them."
     );
     return lines.join("\n");

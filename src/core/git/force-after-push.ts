@@ -13,3 +13,6 @@ export const LOGIC_CHANGE = "a logic change (anything that changes what the code
 
 /** The tie-breaker: the pusher judges what a change can do, so doubt goes to the review. */
 export const UNSURE = "if you are unsure which it is, treat it as a logic change";
+
+/** TAI-846: `force=true` skips TAI's own gate only; a host that requires a current approval (GitHub's required-review rule) still refuses. */
+export const HOST_RULE = "force=true never overrides the host's own required-review rule: where the host requires a current approval, push the fix and get a re-review like any other change";

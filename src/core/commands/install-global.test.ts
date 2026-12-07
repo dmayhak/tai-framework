@@ -1,4 +1,4 @@
-import { LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../git/force-after-push.js";
+import { HOST_RULE, LOGIC_CHANGE, MINOR_FIX, UNSURE } from "../git/force-after-push.js";
 import { DESIGN_WITHOUT_DEV_HEADING } from "../storage/design-without-dev.js";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -422,7 +422,7 @@ describe("renderGlobalSkillFiles", () => {
         test("tai-pr says approval does not finish a PR: read every comment first, including a second reviewer's", () => {
             assert.match(prSkill(), /even an approved PR/i);
             // TAI-836: the skill states both halves of the rule for a fix pushed after approval.
-            assert.ok(prSkill().replace(/\s+/g, " ").includes(MINOR_FIX) && prSkill().replace(/\s+/g, " ").includes(LOGIC_CHANGE) && prSkill().replace(/\s+/g, " ").includes(UNSURE));
+            assert.ok(prSkill().replace(/\s+/g, " ").includes(MINOR_FIX) && prSkill().replace(/\s+/g, " ").includes(LOGIC_CHANGE) && prSkill().replace(/\s+/g, " ").includes(UNSURE) && prSkill().replace(/\s+/g, " ").includes(HOST_RULE));
             assert.match(prSkill(), /ALL comments/);
             assert.match(prSkill(), /second reviewer/i);
         });
