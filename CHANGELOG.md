@@ -7,7 +7,8 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 **TAI-848 (Dev TAI-849): `git-pr edit` changes a PR's title or description.** A wrong count in an HSA PR description could only be corrected in the Bitbucket UI.
 
 * `GitHost.updatePullRequest` on both hosts. Bitbucket's update is a PUT, so the current title and reviewers are sent back unchanged.
-* Permission follows the linked ticket's `createPullRequest` grant, and the `--as` persona's when given; the Code Reviewer cannot edit.
+* Permission follows the linked ticket's `createPullRequest` grant, and the `--as` persona's when given; `--as code-reviewer` is refused. A PR linked to any In Progress issue type can be edited, a Feasibility subtask's included.
+* No allow rule for unattended runs: the command is for attended sessions.
 * A new title must keep the prefix `git-pr create` requires. The CLI adds no footer to PR descriptions, so there is none to preserve.
 
 ## rev 193 (2026-12-06)

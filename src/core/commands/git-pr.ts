@@ -141,11 +141,13 @@ export function isMergeConflict(reason: string): boolean {
 export async function findLinkedIssueForPR(
     workTracker: Pick<WorkTracker, "search" | "getRemoteLinks">,
     projectKey: string,
-    prUrl: string
+    prUrl: string,
+    /** TAI-848: `git-pr edit` looks at every issue type, since `git-pr create` takes any key; `merge` keeps the list, which decides what it closes. */
+    options: { readonly anyType?: boolean } = {}
 ): Promise<IssueKey | null> {
     const inProgressCandidates = await workTracker.search({
         projectKey,
-        issueTypes: [
+        ...(options.anyType ? {} : { issueTypes: [
             SubtaskType.Dev,
             SubtaskType.IntegrationTest,
             SubtaskType.SystemTest,
@@ -155,7 +157,7 @@ export async function findLinkedIssueForPR(
             StoryType.Bug,
             StoryType.Spike,
             "epic",
-        ],
+        ] }),
         statuses: [Status.InProgress],
     });
     for (const issue of inProgressCandidates) {

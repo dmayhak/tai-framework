@@ -620,7 +620,7 @@ export interface EditPullRequestDeps {
 
 /**
  * TAI-848: `git-pr edit`. There is no `<ISSUE-KEY>`: permission comes from the ticket the PR is linked to, whose persona must be
- * one that may open a PR, and so must the `--as` persona when there is one (so the Code Reviewer never edits). A new title keeps
+ * one that may open a PR, and so must the `--as` persona when there is one (which refuses `--as code-reviewer`; without `--as` only the ticket's persona is checked). A new title keeps
  * the convention `git-pr create` enforces.
  */
 export async function editPullRequest(deps: EditPullRequestDeps, repoArg: string, gitArgs: readonly string[]): Promise<void> {
@@ -632,7 +632,7 @@ export async function editPullRequest(deps: EditPullRequestDeps, repoArg: string
     if (!pr) throw new Error(`PR ${prIdArg} not found on ${repo}.`);
     if (pr.state !== "open") throw new Error(`PR ${prIdArg} on ${repo} is ${pr.state} -- only an open PR is edited.`);
 
-    const linkedKey = await findLinkedIssueForPR(deps.workTracker, deps.projectKey, pr.url);
+    const linkedKey = await findLinkedIssueForPR(deps.workTracker, deps.projectKey, pr.url, { anyType: true });
     const issue = linkedKey ? await deps.workTracker.getIssue(linkedKey) : null;
     if (!issue) throw new Error(`PR ${prIdArg} is not linked to a ticket that is In Progress, so who may edit it cannot be told. Edit it on the git host.`);
     if (!issue.persona) throw new NoOwningPersonaError(issue.key);

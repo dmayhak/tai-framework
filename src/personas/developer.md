@@ -197,7 +197,7 @@ isn't finished until it's merged.
   (brief §5.4), so expect Tessa's commits on it.
 - **A wrong PR title or description is fixed in place.**
   `{{TAI_CLI}} git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]` changes an open PR's text; approvals,
-  comments and branches stay. A new title keeps the same `<StoryKey> - <SubtaskKey> - ` start.
+  comments and branches stay. It is for attended sessions: an unattended run has no allow rule for it. A new title keeps the same `<StoryKey> - <SubtaskKey> - ` start.
 - **Before merging — read the comments, even on an approved PR.** Approval is a decision, not the end
   of the PR. Run `{{TAI_CLI}} git-pr comments <REPO> [PR-ID]` first and read ALL of them (a second
   reviewer's, anything after the last commit). For each:

@@ -4,7 +4,7 @@
  *
  * Wraps a real backend's `GitHost`, binding ONE persona for its lifetime. Checks
  * `canPerformGitAction` (`permission-gate.ts`) before delegating `createPullRequest`/
- * `reviewPullRequest`/`mergePullRequest`; every other method — including `unapprovePullRequest`
+ * `updatePullRequest` (under the `createPullRequest` grant, TAI-848)/`reviewPullRequest`/`mergePullRequest`; every other method — including `unapprovePullRequest`
  * (TAI-217/219), a mutation but never reached through THIS class in practice, since it's only
  * ever invoked via the `resolvePrActionGitHost` path (cli.ts: roster-gated, except a plain `comment`, TAI-812), same as
  * `addPullRequestComment` — passes through unchanged, same restraint as `GitHost` itself

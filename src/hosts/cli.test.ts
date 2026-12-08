@@ -1503,6 +1503,18 @@ describe("git-pr edit (TAI-848)", () => {
         assert.deepEqual(updates, []);
     });
 
+    it("finds a PR linked to a Feasibility subtask, which the merge lookup's type list leaves out", async () => {
+        const { deps, updates } = setup();
+        const issue = { key: "TAI-2", issueType: "feasibility", parentKey: "TAI-1", persona: "architect" };
+        const workTracker = {
+            search: async (filter: IssueFilter) => (!filter.issueTypes || filter.issueTypes.includes("feasibility" as never) ? [issue] : []),
+            getRemoteLinks: async () => [{ url: "https://example.test/pr/7" }],
+            getIssue: async () => issue,
+        } as unknown as EditPullRequestDeps["workTracker"];
+        await editPullRequest({ ...deps, workTracker }, "acme/widgets", ["7", "description=x"]);
+        assert.equal(updates.length, 1);
+    });
+
     it("refuses a title that drops the ticket prefix, a closed PR, and bad arguments", async () => {
         const { deps, updates } = setup();
         await assert.rejects(editPullRequest(deps, "acme/widgets", ["7", "title=new"]), /should start with/);
