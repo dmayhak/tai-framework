@@ -277,12 +277,14 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env
     return out;
 }
 
-/**
- * Runs `claude -p` for one ticket and resolves when it ends. It always ends: on the timeout the whole process group is
- * stopped (SIGTERM, then SIGKILL after `killGraceMs`), because the run's own children (npm, tsx, a test run) can keep the
- * output pipes open after `claude` itself is gone, and the result is returned from the timeout and not left to a `close`
- * that may never come. Only the tail of the output is kept.
- */
+/** TAI-851: set on the unattended runs that only check work (review, verification), so a command that changes a PR can refuse them. A guard for a run that follows its prompt, not a lock. */
+export const UNATTENDED_CHECK_ENV = "TAI_UNATTENDED_CHECK";
+
+/** Whether `env` belongs to an unattended run that only checks work. */
+export function isUnattendedCheck(env: NodeJS.ProcessEnv = process.env): boolean {
+    return Boolean(env[UNATTENDED_CHECK_ENV]);
+}
+
 /** The environment of one run: this process's, without the reviewer's credentials, plus what the run is given. */
 export function runEnv(extra?: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env };
@@ -290,6 +292,12 @@ export function runEnv(extra?: Readonly<Record<string, string>>): NodeJS.Process
     return { ...env, ...extra };
 }
 
+/**
+ * Runs `claude -p` for one ticket and resolves when it ends. It always ends: on the timeout the whole process group is
+ * stopped (SIGTERM, then SIGKILL after `killGraceMs`), because the run's own children (npm, tsx, a test run) can keep the
+ * output pipes open after `claude` itself is gone, and the result is returned from the timeout and not left to a `close`
+ * that may never come. Only the tail of the output is kept.
+ */
 export function runHeadlessClaude(prompt: string, options: HeadlessRunOptions): Promise<HeadlessRunResult> {
     return new Promise((resolve) => {
         const bin = options.bin ?? "claude";

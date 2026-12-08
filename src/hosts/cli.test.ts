@@ -68,6 +68,7 @@ import type { IssueFilter, IssueKey, WorkTracker } from "../core/storage/interfa
 import type { GitHost } from "../core/git/interface.js";
 import { loadPersonaConfig } from "../core/persona/config.js";
 import { PersonaPermissionError } from "../core/persona/scoped-work-tracker.js";
+import { isUnattendedCheck, runEnv, UNATTENDED_CHECK_ENV } from "../core/commands/headless-claude.js";
 import type { InitState } from "../core/commands/target-init.js";
 
 const AUTHOR: HumanRef = { id: toHumanId("del@example.com"), displayName: "Del", email: "del@example.com" };
@@ -1533,6 +1534,18 @@ describe("git-pr edit (TAI-848)", () => {
         const workTracker = { ...deps.workTracker, search: async (f: IssueFilter) => (filters.push(f), search(f)) } as unknown as EditPullRequestDeps["workTracker"];
         await editPullRequest({ ...deps, workTracker }, "acme/widgets", ["7", "description=x"]);
         assert.equal(filters[0]?.exhaustive, true);
+    });
+
+    it("is refused in an unattended review or verification run, before anything is read or written (TAI-851)", async () => {
+        const { deps, updates } = setup();
+        await assert.rejects(editPullRequest({ ...deps, unattendedCheck: true }, "acme/widgets", ["7", "description=x"]), /unattended review or verification run/);
+        assert.deepEqual(updates, []);
+    });
+
+    it("reads the mark a checking run is started with, and the dispatch passes it on", () => {
+        assert.equal(isUnattendedCheck(runEnv({ [UNATTENDED_CHECK_ENV]: "1" })), true);
+        assert.equal(isUnattendedCheck({}), false);
+        assert.match(readFileSync(new URL("./cli.ts", import.meta.url), "utf8"), /unattendedCheck: isUnattendedCheck\(\),/);
     });
 
     it("refuses a title that drops the ticket prefix, a closed PR, and bad arguments", async () => {
