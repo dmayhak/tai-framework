@@ -13,7 +13,7 @@ import { isEligibleReviewer, loadPrReviewers } from "../git/pr-reviewers.js";
 import { REVIEWER_TOKEN_KEYS, reviewerHostEnv, type GitHostKind } from "../git/host-factory.js";
 import { acceptanceCriteria } from "../storage/verification.js";
 import { parseReviewFindings, sameCommitHash } from "../git/review-findings.js";
-import { buildConflictPrompt, buildDevPrompt, buildFixPrompt, buildReviewerPrompt, buildVerifyPrompt, runHeadlessClaude, type HeadlessRunOptions, type HeadlessRunResult } from "./headless-claude.js";
+import { buildConflictPrompt, buildDevPrompt, buildFixPrompt, buildReviewerPrompt, buildVerifyPrompt, runHeadlessClaude, UNATTENDED_REVIEW_ENV, type HeadlessRunOptions, type HeadlessRunResult } from "./headless-claude.js";
 import { findOpenPullRequest, findTicketPullRequest, limitStageTracker, listOpenPullRequests, type DevTask, type DevTaskOutcome } from "./do-dev-tasks.js";
 import { runYolo, reviewDecisionOnHead, ownDecisionCount, isDecisionsComment, type YoloDeps } from "./dev-yolo.js";
 import { yoloStopReasons } from "./yolo-checks.js";
@@ -166,7 +166,7 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
                     cwd: w.cwd,
                     timeoutMs: w.timeoutMs,
                     // Only the git host identity is the reviewer's; the tracker and page reads stay on the person's own Jira email and token, a pair that matches.
-                    env: reviewerHostEnv(w.gitHostKind ?? "github", w.reviewer.token, w.reviewer.email) ?? {},
+                    env: { ...reviewerHostEnv(w.gitHostKind ?? "github", w.reviewer.token, w.reviewer.email), [UNATTENDED_REVIEW_ENV]: "1" },
                 });
                 if (!ran.ok) return { ok: false, reason: `the reviewer run did not finish: ${ran.summary}` };
                 let raw: string;

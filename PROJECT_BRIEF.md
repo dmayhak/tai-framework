@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-07 (rev 194). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-07 (rev 195). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -1021,7 +1021,8 @@ decision.**
 - **`git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]` changes an open PR's text** on GitHub and Bitbucket;
   approvals, comments, branches and reviewers stay. Permission comes from the In Progress ticket the PR is linked to:
   its persona must be one that may open a PR, and so must the `--as` persona when given, so `--as code-reviewer` is refused
-  (without `--as` only the ticket's persona is checked). The build allow rules include it, so an unattended run can correct its own PR. A new title keeps the §6 prefix and is copied to the ticket's link to the PR, and a long unbroken description gets the same note ticket text does.
+  (without `--as` only the ticket's persona is checked). The build allow rules include it, so an unattended build or fix run can correct a PR's text: any open PR linked to an
+  In Progress ticket, not only its own. An unattended review run is refused. A new title keeps the §6 prefix and is copied to the ticket's link to the PR, and a long unbroken description gets the same note ticket text does.
 - **`Dev` stays In Progress until its PR merges**, not until the PR opens. `Deploy` ships what is already
   merged, so it waits on `Dev` being Done as well as on the test tiers and UAT.
 - **Readiness for review, testing and merging is computed live**, as three `/tai-ready` lists rather than from

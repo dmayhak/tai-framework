@@ -1535,6 +1535,12 @@ describe("git-pr edit (TAI-848)", () => {
         assert.equal(filters[0]?.exhaustive, true);
     });
 
+    it("is refused in an unattended review run, before anything is read or written (TAI-851)", async () => {
+        const { deps, updates } = setup();
+        await assert.rejects(editPullRequest({ ...deps, unattendedReview: true }, "acme/widgets", ["7", "description=x"]), /unattended review run/);
+        assert.deepEqual(updates, []);
+    });
+
     it("refuses a title that drops the ticket prefix, a closed PR, and bad arguments", async () => {
         const { deps, updates } = setup();
         await assert.rejects(editPullRequest(deps, "acme/widgets", ["7", "title=new"]), /should start with/);

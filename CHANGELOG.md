@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 195 (2026-12-07)
+
+**TAI-851 (Dev TAI-852): an unattended review run cannot run `git-pr edit`.** The reach question from the PR 88 review, ruled by the human.
+
+* The review run is started with `TAI_UNATTENDED_REVIEW` set, and `git-pr edit` refuses when it is. It guards a run that follows its prompt; it is not a lock.
+* Build and fix runs may edit any open PR linked to an In Progress ticket, and the brief now says so.
+
 ## rev 194 (2026-12-07)
 
 **TAI-848 (Dev TAI-849): `git-pr edit` changes a PR's title or description.** A wrong count in an HSA PR description could only be corrected in the Bitbucket UI.

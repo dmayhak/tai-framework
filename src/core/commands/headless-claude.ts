@@ -283,6 +283,9 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env
  * output pipes open after `claude` itself is gone, and the result is returned from the timeout and not left to a `close`
  * that may never come. Only the tail of the output is kept.
  */
+/** TAI-851: set on an unattended review run only, so a command that changes a PR can refuse it. A guard for a run that follows its prompt, not a lock. */
+export const UNATTENDED_REVIEW_ENV = "TAI_UNATTENDED_REVIEW";
+
 /** The environment of one run: this process's, without the reviewer's credentials, plus what the run is given. */
 export function runEnv(extra?: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...process.env };

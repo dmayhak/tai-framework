@@ -158,7 +158,7 @@ describe("yoloRun wiring (TAI-634)", () => {
                 assert.equal(out.state, "handed-on");
                 assert.deepEqual(handoffs, []);
                 const reviewer = seen.find((s) => /automated Code Reviewer/.test(s.prompt))!;
-                assert.deepEqual(reviewer.env, { GITHUB_TOKEN: "tok-reviewer-123" });
+                assert.deepEqual(reviewer.env, { GITHUB_TOKEN: "tok-reviewer-123", TAI_UNATTENDED_REVIEW: "1" });
                 assert.equal(seen.find((s) => /You are working Jira ticket/.test(s.prompt))!.env, undefined);
             },
             {
@@ -177,7 +177,7 @@ describe("yoloRun wiring (TAI-634)", () => {
         return world(
             async ({ wiring, task }) => {
                 await yoloRun({ ...wiring, gitHostKind: "bitbucket", reviewer: { token: "tok-bb", email: "bot@b.co" }, afterApproved: async () => ({ state: "handed-on", note: "merged" }) })(task);
-                assert.deepEqual(seen.find((s) => /automated Code Reviewer/.test(s.prompt))!.env, { BITBUCKET_EMAIL: "bot@b.co", BITBUCKET_API_TOKEN: "tok-bb" });
+                assert.deepEqual(seen.find((s) => /automated Code Reviewer/.test(s.prompt))!.env, { BITBUCKET_EMAIL: "bot@b.co", BITBUCKET_API_TOKEN: "tok-bb", TAI_UNATTENDED_REVIEW: "1" });
             },
             {
                 runClaude: async (prompt, options) => {

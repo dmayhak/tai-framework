@@ -191,7 +191,7 @@ import { cloneEnvironment, cloneIsGitRepo, parseServiceRunArgs, parseServiceSetu
 import { PROJECTS_FILE, resolveServiceRoot, runServiceSetup, type ProjectEntry } from "../core/service/setup.js";
 import { runServiceTick } from "../core/service/run.js";
 import { writeFile } from "node:fs/promises";
-import { buildDevPrompt, cliCommand, devRunTimeoutMs, runHeadlessClaude, stopRunsOnInterrupt, wasInterrupted } from "../core/commands/headless-claude.js";
+import { buildDevPrompt, cliCommand, devRunTimeoutMs, runHeadlessClaude, stopRunsOnInterrupt, wasInterrupted, UNATTENDED_REVIEW_ENV } from "../core/commands/headless-claude.js";
 import { assertCleanTree, branchHasCommitsBeyond, checkoutPosition, resumeBranchFor, prepareCleanDefaultBranch, prepareForTicket } from "../core/commands/dev-tasks-git.js";
 import { PauseReads, pausedAwareHandoff, sleepUnlessInterrupted, UsageLimitLatch, wasPausedOnLimit } from "../core/commands/usage-limit.js";
 import { findGroomingWork, renderGroomingBriefing, staleBacklogDaysFromEnv } from "../core/commands/groom.js";
@@ -616,6 +616,8 @@ export interface EditPullRequestDeps {
     readonly loadPersona: (id: string) => Promise<PersonaConfig>;
     /** The `--as` persona, when one was given. */
     readonly actingPersona?: string;
+    /** TAI-851: this is an unattended review run, which never changes the PR it reads. */
+    readonly unattendedReview?: boolean;
 }
 
 /**
@@ -624,6 +626,7 @@ export interface EditPullRequestDeps {
  * the convention `git-pr create` enforces.
  */
 export async function editPullRequest(deps: EditPullRequestDeps, repoArg: string, gitArgs: readonly string[]): Promise<void> {
+    if (deps.unattendedReview) throw new Error("git-pr edit is refused in an unattended review run: the reviewer posts findings and never changes the PR.");
     const [prIdArg, ...fieldArgs] = gitArgs;
     if (!prIdArg || prIdArg.includes("=")) throw new Error("Usage: git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]");
     const input = parseEditArgs(fieldArgs);
@@ -2354,6 +2357,7 @@ async function main(): Promise<void> {
                     projectKey: config.projectKey,
                     loadPersona: (id) => loadPersonaConfig(config.backend.docStore, id, { spaceKey: config.spaceKey }),
                     ...(config.actingPersona ? { actingPersona: config.actingPersona } : {}),
+                    unattendedReview: Boolean(process.env[UNATTENDED_REVIEW_ENV]),
                 },
                 repoArg,
                 gitArgs
