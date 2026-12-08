@@ -191,7 +191,7 @@ import { cloneEnvironment, cloneIsGitRepo, parseServiceRunArgs, parseServiceSetu
 import { PROJECTS_FILE, resolveServiceRoot, runServiceSetup, type ProjectEntry } from "../core/service/setup.js";
 import { runServiceTick } from "../core/service/run.js";
 import { writeFile } from "node:fs/promises";
-import { buildDevPrompt, cliCommand, devRunTimeoutMs, runHeadlessClaude, stopRunsOnInterrupt, wasInterrupted, UNATTENDED_REVIEW_ENV } from "../core/commands/headless-claude.js";
+import { buildDevPrompt, cliCommand, devRunTimeoutMs, runHeadlessClaude, stopRunsOnInterrupt, wasInterrupted, isUnattendedReview } from "../core/commands/headless-claude.js";
 import { assertCleanTree, branchHasCommitsBeyond, checkoutPosition, resumeBranchFor, prepareCleanDefaultBranch, prepareForTicket } from "../core/commands/dev-tasks-git.js";
 import { PauseReads, pausedAwareHandoff, sleepUnlessInterrupted, UsageLimitLatch, wasPausedOnLimit } from "../core/commands/usage-limit.js";
 import { findGroomingWork, renderGroomingBriefing, staleBacklogDaysFromEnv } from "../core/commands/groom.js";
@@ -2357,7 +2357,7 @@ async function main(): Promise<void> {
                     projectKey: config.projectKey,
                     loadPersona: (id) => loadPersonaConfig(config.backend.docStore, id, { spaceKey: config.spaceKey }),
                     ...(config.actingPersona ? { actingPersona: config.actingPersona } : {}),
-                    unattendedReview: Boolean(process.env[UNATTENDED_REVIEW_ENV]),
+                    unattendedReview: isUnattendedReview(),
                 },
                 repoArg,
                 gitArgs

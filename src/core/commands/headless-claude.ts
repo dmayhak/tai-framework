@@ -277,14 +277,13 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env
     return out;
 }
 
-/**
- * Runs `claude -p` for one ticket and resolves when it ends. It always ends: on the timeout the whole process group is
- * stopped (SIGTERM, then SIGKILL after `killGraceMs`), because the run's own children (npm, tsx, a test run) can keep the
- * output pipes open after `claude` itself is gone, and the result is returned from the timeout and not left to a `close`
- * that may never come. Only the tail of the output is kept.
- */
 /** TAI-851: set on an unattended review run only, so a command that changes a PR can refuse it. A guard for a run that follows its prompt, not a lock. */
 export const UNATTENDED_REVIEW_ENV = "TAI_UNATTENDED_REVIEW";
+
+/** Whether `env` belongs to an unattended review run. */
+export function isUnattendedReview(env: NodeJS.ProcessEnv = process.env): boolean {
+    return Boolean(env[UNATTENDED_REVIEW_ENV]);
+}
 
 /** The environment of one run: this process's, without the reviewer's credentials, plus what the run is given. */
 export function runEnv(extra?: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
@@ -293,6 +292,12 @@ export function runEnv(extra?: Readonly<Record<string, string>>): NodeJS.Process
     return { ...env, ...extra };
 }
 
+/**
+ * Runs `claude -p` for one ticket and resolves when it ends. It always ends: on the timeout the whole process group is
+ * stopped (SIGTERM, then SIGKILL after `killGraceMs`), because the run's own children (npm, tsx, a test run) can keep the
+ * output pipes open after `claude` itself is gone, and the result is returned from the timeout and not left to a `close`
+ * that may never come. Only the tail of the output is kept.
+ */
 export function runHeadlessClaude(prompt: string, options: HeadlessRunOptions): Promise<HeadlessRunResult> {
     return new Promise((resolve) => {
         const bin = options.bin ?? "claude";
