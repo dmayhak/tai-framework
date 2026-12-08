@@ -1526,6 +1526,15 @@ describe("git-pr edit (TAI-848)", () => {
         assert.deepEqual(linked, [["TAI-2", "https://example.test/pr/7", "TAI-1 - TAI-2 - new"]]);
     });
 
+    it("asks for every matching ticket when looking for the PR's link, not the first page", async () => {
+        const { deps } = setup();
+        const filters: IssueFilter[] = [];
+        const search = deps.workTracker.search;
+        const workTracker = { ...deps.workTracker, search: async (f: IssueFilter) => (filters.push(f), search(f)) } as unknown as EditPullRequestDeps["workTracker"];
+        await editPullRequest({ ...deps, workTracker }, "acme/widgets", ["7", "description=x"]);
+        assert.equal(filters[0]?.exhaustive, true);
+    });
+
     it("refuses a title that drops the ticket prefix, a closed PR, and bad arguments", async () => {
         const { deps, updates } = setup();
         await assert.rejects(editPullRequest(deps, "acme/widgets", ["7", "title=new"]), /should start with/);

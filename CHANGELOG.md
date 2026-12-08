@@ -8,7 +8,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 * `GitHost.updatePullRequest` on both hosts. Bitbucket's update is a PUT, so the current title and reviewers are sent back unchanged.
 * Permission follows the linked ticket's `createPullRequest` grant, and the `--as` persona's when given; `--as code-reviewer` is refused. A PR linked to any In Progress issue type can be edited, a Feasibility subtask's included.
-* The build allow rules include `git-pr edit`, so an unattended run can correct its own PR. A clone already set up reports the rule as missing until it is added.
+* The build allow rules include `git-pr edit`, so an unattended run can correct its own PR. The rule is required on purpose: on a clone already set up, `service check` refuses, so the service starts no unattended run until a person adds it (`do-dev-tasks rules yolo=true` prints it).
 * A new title must keep the prefix `git-pr create` requires, and the ticket's link to the PR takes it too.
 * The lookup of a PR's linked ticket reads every match, for `merge` as well, not only the first 50. The CLI adds no footer to PR descriptions, so there is none to preserve.
 

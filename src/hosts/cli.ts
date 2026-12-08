@@ -1844,7 +1844,7 @@ export function renderUsage(): string {
         "                               Create and change tickets",
         "  page create|link|get|update|file|loose ...",
         "                               Create and file Confluence pages",
-        "  git-pr create|review|merge ...",
+        "  git-pr create|edit|review|merge ...",
         "                               Open, review and merge pull requests",
         "  link-precedence <STORY-KEY>  Show or set a Story's ordering links",
         "  doc snapshot-living-doc ...  Snapshot a living doc",
