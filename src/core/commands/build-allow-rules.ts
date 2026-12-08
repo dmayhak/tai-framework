@@ -47,7 +47,7 @@ export interface BuildRules {
 }
 
 /** TAI subcommands a build uses: the ticket, its briefing, the PR and the recorded check. */
-const BUILD_SUBCOMMANDS: readonly string[] = ["issue", "work", "page", "git-pr create", "git-pr check", "git-pr comments"];
+const BUILD_SUBCOMMANDS: readonly string[] = ["issue", "work", "page", "git-pr create", "git-pr edit", "git-pr check", "git-pr comments"];
 
 /** What the unattended review, fix and verify runs add to a build (TAI-685): the reviewer's findings and decision, PR comments, and the Tester's verification. */
 const YOLO_SUBCOMMANDS: readonly string[] = ["git-pr review-prep", "git-pr render-findings", "git-pr comment-findings", "git-pr comment", "git-pr review", "verify", "--as tester issue"];

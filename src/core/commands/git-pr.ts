@@ -141,11 +141,13 @@ export function isMergeConflict(reason: string): boolean {
 export async function findLinkedIssueForPR(
     workTracker: Pick<WorkTracker, "search" | "getRemoteLinks">,
     projectKey: string,
-    prUrl: string
+    prUrl: string,
+    /** TAI-848: `git-pr edit` looks at every issue type, since `git-pr create` takes any key; `merge` keeps the list, which decides what it closes. */
+    options: { readonly anyType?: boolean } = {}
 ): Promise<IssueKey | null> {
     const inProgressCandidates = await workTracker.search({
         projectKey,
-        issueTypes: [
+        ...(options.anyType ? {} : { issueTypes: [
             SubtaskType.Dev,
             SubtaskType.IntegrationTest,
             SubtaskType.SystemTest,
@@ -155,8 +157,10 @@ export async function findLinkedIssueForPR(
             StoryType.Bug,
             StoryType.Spike,
             "epic",
-        ],
+        ] }),
         statuses: [Status.InProgress],
+        // Every match, not the first page: a ticket cut off by the default cap would read as "not linked".
+        exhaustive: true,
     });
     for (const issue of inProgressCandidates) {
         const links = await workTracker.getRemoteLinks(issue.key);
@@ -231,6 +235,23 @@ export function validatePrTitle(title: string, storyKey: IssueKey, subtaskKey: I
                 `Story/Bug first, subtask second, per brief §6.`
         );
     }
+}
+
+/** TAI-848: `git-pr edit`'s `title=`/`description=` arguments. At least one, none empty, nothing else. */
+export function parseEditArgs(args: readonly string[]): { readonly title?: string; readonly description?: string } {
+    const out: { title?: string; description?: string } = {};
+    for (const arg of args) {
+        const match = /^(title|description)=([\s\S]*)$/.exec(arg);
+        if (!match) throw new Error(`git-pr edit takes title=<TEXT> and description=<TEXT>, not "${arg}". Quote a value with spaces.`);
+        const field = match[1] as "title" | "description";
+        if (out[field] !== undefined) throw new Error(`git-pr edit: ${field}= was given twice.`);
+        if (match[2]!.trim() === "") throw new Error(`git-pr edit: ${field}= is empty.`);
+        out[field] = match[2]!;
+    }
+    if (out.title === undefined && out.description === undefined) {
+        throw new Error("git-pr edit needs title=<TEXT>, description=<TEXT>, or both.");
+    }
+    return out;
 }
 
 // ---------- Argument parsing: `[PR-ID]` optional, but never guessed silently ----------

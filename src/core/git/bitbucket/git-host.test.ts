@@ -118,6 +118,35 @@ describe("getCurrentUser", () => {
     });
 });
 
+describe("updatePullRequest (TAI-848)", () => {
+    it("PUTs the new text with the current title and reviewers sent back", async () => {
+        let put: unknown;
+        const host = hostWith(
+            stubFetch((method, url, body) => {
+                assert.ok(url.endsWith("/pullrequests/7"));
+                if (method === "PUT") put = body;
+                return json({ ...PR_JSON, description: "old", reviewers: [{ account_id: "acct-2", display_name: "Reba" }] });
+            })
+        );
+        await host.updatePullRequest(REPO, toPullRequestId("7"), { description: "fixed" });
+        assert.deepEqual(put, { title: PR_JSON.title, description: "fixed", reviewers: [{ account_id: "acct-2" }] });
+    });
+});
+
+describe("updatePullRequest with a title (TAI-848)", () => {
+    it("PUTs the new title and keeps the current description", async () => {
+        let put: unknown;
+        const host = hostWith(
+            stubFetch((method, _url, body) => {
+                if (method === "PUT") put = body;
+                return json({ ...PR_JSON, description: "old" });
+            })
+        );
+        await host.updatePullRequest(REPO, toPullRequestId("7"), { title: "new" });
+        assert.deepEqual(put, { title: "new", description: "old" });
+    });
+});
+
 describe("createPullRequest", () => {
     it("posts the source/destination shape and maps the response", async () => {
         let capturedBody: unknown;

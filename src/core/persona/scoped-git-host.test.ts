@@ -53,6 +53,11 @@ class RecordingGitHost implements GitHost {
         return prFixture({ repo: input.repo, title: input.title, sourceBranch: input.sourceBranch });
     }
 
+    async updatePullRequest(): Promise<PullRequestRef> {
+        this.calls.push("updatePullRequest");
+        return prFixture({});
+    }
+
     async listPullRequestActivity(): Promise<readonly []> {
         this.calls.push("listPullRequestActivity");
         return [];

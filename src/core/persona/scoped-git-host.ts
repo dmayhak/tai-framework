@@ -4,7 +4,7 @@
  *
  * Wraps a real backend's `GitHost`, binding ONE persona for its lifetime. Checks
  * `canPerformGitAction` (`permission-gate.ts`) before delegating `createPullRequest`/
- * `reviewPullRequest`/`mergePullRequest`; every other method — including `unapprovePullRequest`
+ * `updatePullRequest` (under the `createPullRequest` grant, TAI-848)/`reviewPullRequest`/`mergePullRequest`; every other method — including `unapprovePullRequest`
  * (TAI-217/219), a mutation but never reached through THIS class in practice, since it's only
  * ever invoked via the `resolvePrActionGitHost` path (cli.ts: roster-gated, except a plain `comment`, TAI-812), same as
  * `addPullRequestComment` — passes through unchanged, same restraint as `GitHost` itself
@@ -24,6 +24,7 @@ import type {
     CommitStatus,
     CreateCommitStatusInput,
     CreatePullRequestInput,
+    UpdatePullRequestInput,
     GitHost,
     GitMutationResult,
     InlineCommentInput,
@@ -73,6 +74,14 @@ export class PersonaScopedGitHost implements GitHost {
 
     getPullRequest(repo: RepoId, id: PullRequestId): Promise<PullRequestRef | null> {
         return this.inner.getPullRequest(repo, id);
+    }
+
+    // TAI-848: whoever may open a PR may edit its title and description.
+    async updatePullRequest(repo: RepoId, id: PullRequestId, input: UpdatePullRequestInput): Promise<PullRequestRef> {
+        if (!canPerformGitAction(this.persona, "createPullRequest")) {
+            throw new PersonaPermissionError(this.persona.id, "edit", "a pull request (GitHost)");
+        }
+        return this.inner.updatePullRequest(repo, id, input);
     }
 
     listPullRequests(repo: RepoId, state?: PullRequestState, options?: ListPullRequestsOptions): Promise<readonly PullRequestRef[]> {

@@ -225,6 +225,7 @@ function prSkillBody(taiHome: string): string {
         "blob), so a multi-word title/description/comment survives intact:\n\n" +
         "```\n" +
         `npx --prefix ${taiHome} tsx ${taiHome}/src/hosts/cli.ts git-pr create <ISSUE-KEY> <REPO> <SOURCE_BRANCH> <DEST_BRANCH> <TITLE> [DESCRIPTION]\n` +
+        `npx --prefix ${taiHome} tsx ${taiHome}/src/hosts/cli.ts git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]\n` +
         `npx --prefix ${taiHome} tsx ${taiHome}/src/hosts/cli.ts git-pr review-prep <REPO> [PR-ID]\n` +
         `npx --prefix ${taiHome} tsx ${taiHome}/src/hosts/cli.ts git-pr review <REPO> [PR-ID] <approve|requestChanges> [COMMENT]\n` +
         `npx --prefix ${taiHome} tsx ${taiHome}/src/hosts/cli.ts git-pr comment <REPO> [PR-ID] <BODY>\n` +
@@ -258,6 +259,9 @@ function prSkillBody(taiHome: string): string {
         "best-effort, a resolution failure for one reviewer still lets the PR itself get created. " +
         "There is no CodeReview subtask to link to anymore (retired rev 52) — nothing further to " +
         "wire up manually.\n" +
+        "- `edit` (TAI-848) — changes an open PR's title and/or description; approvals, comments and branches stay. Takes no " +
+        "`<ISSUE-KEY>`: permission comes from the ticket the PR is linked to (In Progress), whose persona must be one that may " +
+        "open a PR, as must the `--as` persona when given, so `--as code-reviewer` is refused. A new title must keep the same key prefix.\n" +
         "- `review-prep` (TAI-425) — writes nothing to the PR or the tracker (locally it fetches, may " +
         "fast-forward your default branch when that is clean, and writes the PR's diff under `.tai/review/`); the entry " +
         "point of the review flow below. Loads the Code Reviewer persona, the PR's details, this PR's review steps and " +

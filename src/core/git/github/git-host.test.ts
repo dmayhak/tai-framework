@@ -155,6 +155,23 @@ describe("repositories and branches", () => {
     });
 });
 
+describe("updatePullRequest (TAI-848)", () => {
+    it("PATCHes only the fields given, the description as GitHub's body", async () => {
+        const calls: Call[] = [];
+        const host = hostWith(stubFetch((method, url) => json(method === "GET" && path(url).endsWith("/reviews") ? [] : PR_JSON), calls));
+        await host.updatePullRequest(REPO, toPullRequestId("5"), { description: "fixed" });
+        assert.equal(calls[0]!.method, "PATCH");
+        assert.deepEqual(calls[0]!.body, { body: "fixed" });
+    });
+
+    it("PATCHes a new title", async () => {
+        const calls: Call[] = [];
+        const host = hostWith(stubFetch((method, url) => json(method === "GET" && path(url).endsWith("/reviews") ? [] : PR_JSON), calls));
+        await host.updatePullRequest(REPO, toPullRequestId("5"), { title: "new" });
+        assert.deepEqual(calls[0]!.body, { title: "new" });
+    });
+});
+
 describe("createPullRequest", () => {
     it("opens the PR, then requests the reviewers by login, leaving out the author", async () => {
         const calls: Call[] = [];

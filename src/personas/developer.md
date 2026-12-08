@@ -195,6 +195,9 @@ isn't finished until it's merged.
   needed before the merge: Tester picks it up from `/tai-ready`'s `readyToTest` list, and any human on
   the "PR Reviewers" roster from `readyToReview`. **A tier's test code lands on this same branch and PR**
   (brief §5.4), so expect Tessa's commits on it.
+- **A wrong PR title or description is fixed in place.**
+  `{{TAI_CLI}} git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]` changes an open PR's text; approvals,
+  comments and branches stay. A new title keeps the same `<StoryKey> - <SubtaskKey> - ` start.
 - **Before merging — read the comments, even on an approved PR.** Approval is a decision, not the end
   of the PR. Run `{{TAI_CLI}} git-pr comments <REPO> [PR-ID]` first and read ALL of them (a second
   reviewer's, anything after the last commit). For each:
