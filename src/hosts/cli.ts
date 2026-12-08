@@ -611,7 +611,7 @@ export async function postReviewFindings(deps: ReviewPostingDeps, repoArg: strin
 
 export interface EditPullRequestDeps {
     readonly gitHost: GitHost;
-    readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "getIssue">;
+    readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "getIssue" | "createRemoteLink">;
     readonly projectKey: string;
     readonly loadPersona: (id: string) => Promise<PersonaConfig>;
     /** The `--as` persona, when one was given. */
@@ -648,6 +648,14 @@ export async function editPullRequest(deps: EditPullRequestDeps, repoArg: string
     const updated = await scoped.updatePullRequest(repo, pr.id, input);
     const changed = [input.title !== undefined ? "title" : null, input.description !== undefined ? "description" : null].filter(Boolean).join(" and ");
     console.log(`# PR ${prIdArg} ${changed} updated\n\n**${updated.title}**\n${updated.url}`);
+    // The ticket's link carries the PR title, which briefings print. The PR is already edited, so a failure here only says so.
+    if (input.title !== undefined) {
+        try {
+            await deps.workTracker.createRemoteLink(issue.key, updated.url, updated.title);
+        } catch (err) {
+            console.log(`\nNote: ${issue.key}'s link to the PR still shows the old title: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
     const note = wallOfTextNote("description", input.description, `git-pr edit ${repo} ${prIdArg} description=…`);
     if (note) console.log(`\n${note}`);
 }

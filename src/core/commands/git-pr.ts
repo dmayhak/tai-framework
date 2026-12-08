@@ -159,6 +159,8 @@ export async function findLinkedIssueForPR(
             "epic",
         ] }),
         statuses: [Status.InProgress],
+        // Every match, not the first page: a ticket cut off by the default cap would read as "not linked".
+        exhaustive: true,
     });
     for (const issue of inProgressCandidates) {
         const links = await workTracker.getRemoteLinks(issue.key);

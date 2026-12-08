@@ -1515,6 +1515,17 @@ describe("git-pr edit (TAI-848)", () => {
         assert.equal(updates.length, 1);
     });
 
+    it("retitles the ticket's link with the PR, and only for a title change", async () => {
+        const { deps, updates } = setup();
+        const linked: unknown[][] = [];
+        const workTracker = { ...deps.workTracker, createRemoteLink: async (...args: unknown[]) => void linked.push(args) } as unknown as EditPullRequestDeps["workTracker"];
+        await editPullRequest({ ...deps, workTracker }, "acme/widgets", ["7", "description=x"]);
+        assert.deepEqual(linked, []);
+        await editPullRequest({ ...deps, workTracker }, "acme/widgets", ["7", "title=TAI-1 - TAI-2 - new"]);
+        assert.deepEqual(updates.at(-1), { title: "TAI-1 - TAI-2 - new" });
+        assert.deepEqual(linked, [["TAI-2", "https://example.test/pr/7", "TAI-1 - TAI-2 - new"]]);
+    });
+
     it("refuses a title that drops the ticket prefix, a closed PR, and bad arguments", async () => {
         const { deps, updates } = setup();
         await assert.rejects(editPullRequest(deps, "acme/widgets", ["7", "title=new"]), /should start with/);
