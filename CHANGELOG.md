@@ -2,12 +2,12 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
-## rev 195 (2026-12-07)
+## rev 195 (2026-12-08)
 
-**TAI-851 (Dev TAI-852): an unattended review run cannot run `git-pr edit`.** The reach question from the PR 88 review, ruled by the human.
+**TAI-851 (Dev TAI-852): the unattended review and verification runs cannot run `git-pr edit`.** The reach question from the PR 88 review, ruled by the human.
 
-* The review run is started with `TAI_UNATTENDED_REVIEW` set, and `git-pr edit` refuses when it is. It guards a run that follows its prompt; it is not a lock.
-* Build and fix runs may edit any open PR linked to an In Progress ticket, and the brief now says so.
+* Both runs are started with `TAI_UNATTENDED_CHECK` set, and `git-pr edit` refuses when it is. It guards a run that follows its prompt; it is not a lock.
+* Build, fix and conflict resolution runs may edit any open PR linked to an In Progress ticket, and the brief now says so.
 
 ## rev 194 (2026-12-07)
 

@@ -13,6 +13,7 @@ import { changeAdmin, setSetting } from "./settings.js";
 import type { DevTask } from "./do-dev-tasks.js";
 import { yoloGate, yoloRun, type YoloWiring } from "./dev-yolo-wiring.js";
 import { UsageLimitLatch } from "./usage-limit.js";
+import { buildVerifyPrompt } from "./headless-claude.js";
 
 const ME: HumanRef = { id: toHumanId("a@b.co"), displayName: "A", email: "a@b.co" };
 
@@ -158,7 +159,7 @@ describe("yoloRun wiring (TAI-634)", () => {
                 assert.equal(out.state, "handed-on");
                 assert.deepEqual(handoffs, []);
                 const reviewer = seen.find((s) => /automated Code Reviewer/.test(s.prompt))!;
-                assert.deepEqual(reviewer.env, { GITHUB_TOKEN: "tok-reviewer-123", TAI_UNATTENDED_REVIEW: "1" });
+                assert.deepEqual(reviewer.env, { GITHUB_TOKEN: "tok-reviewer-123", TAI_UNATTENDED_CHECK: "1" });
                 assert.equal(seen.find((s) => /You are working Jira ticket/.test(s.prompt))!.env, undefined);
             },
             {
@@ -177,7 +178,7 @@ describe("yoloRun wiring (TAI-634)", () => {
         return world(
             async ({ wiring, task }) => {
                 await yoloRun({ ...wiring, gitHostKind: "bitbucket", reviewer: { token: "tok-bb", email: "bot@b.co" }, afterApproved: async () => ({ state: "handed-on", note: "merged" }) })(task);
-                assert.deepEqual(seen.find((s) => /automated Code Reviewer/.test(s.prompt))!.env, { BITBUCKET_EMAIL: "bot@b.co", BITBUCKET_API_TOKEN: "tok-bb", TAI_UNATTENDED_REVIEW: "1" });
+                assert.deepEqual(seen.find((s) => /automated Code Reviewer/.test(s.prompt))!.env, { BITBUCKET_EMAIL: "bot@b.co", BITBUCKET_API_TOKEN: "tok-bb", TAI_UNATTENDED_CHECK: "1" });
             },
             {
                 runClaude: async (prompt, options) => {
@@ -433,12 +434,32 @@ describe("yoloRun wiring (TAI-634)", () => {
             { runClaude: findingsRun("") }
         ));
 
+    it("marks the verification run as one that only checks work (TAI-851)", async () => {
+        const seen: { prompt: string; env?: Readonly<Record<string, string>> }[] = [];
+        await world(
+            async ({ wiring, task }) => {
+                await yoloRun({ ...wiring, finish: FINISH })(task);
+                const verify = buildVerifyPrompt({ key: task.parent.key, cli: "tai" });
+                assert.deepEqual(seen.find((s) => s.prompt === verify)?.env, { TAI_UNATTENDED_CHECK: "1" });
+            },
+            {
+                approved: true,
+                runClaude: async (prompt, options) => {
+                    seen.push({ prompt, ...(options.env ? { env: options.env } : {}) });
+                    return findingsRun("")(prompt, options);
+                },
+            }
+        );
+    });
+
     // TAI-736: the conflict resolver is wired through the real merge step, not a stub.
     // The resolver's prompt, told apart from the build, review and fix prompts by this phrase of buildConflictPrompt.
     const RESOLVER_PROMPT = /cannot merge because it conflicts/;
     const conflictRefusal = { ok: false as const, reason: "Pull Request has merge conflicts" };
+    const envs = new Map<string, Readonly<Record<string, string>> | undefined>();
     const reviewAndRecord = (seen: string[]): NonNullable<YoloWiring["runClaude"]> => async (prompt, options) => {
         seen.push(prompt);
+        envs.set(prompt, options.env);
         return findingsRun("")(prompt, options);
     };
 
@@ -451,6 +472,7 @@ describe("yoloRun wiring (TAI-634)", () => {
                 assert.equal(resolver.length, 1);
                 assert.match(resolver[0]!, new RegExp(`PR 7 of o/r \\(branch b\\)[^]*conflicts with main`));
                 assert.match(resolver[0]!, /git merge origin\/main/);
+                assert.equal(envs.get(resolver[0]!), undefined);
                 assert.match(resolver[0]!, /`tai git-pr check o\/r 7`/);
                 // The resolver pushed nothing here (the head never moved), so the run stops for a person and does not call it a plain refusal.
                 assert.equal(out.state, "waiting");

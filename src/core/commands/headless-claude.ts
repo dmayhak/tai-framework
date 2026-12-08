@@ -277,12 +277,12 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env
     return out;
 }
 
-/** TAI-851: set on an unattended review run only, so a command that changes a PR can refuse it. A guard for a run that follows its prompt, not a lock. */
-export const UNATTENDED_REVIEW_ENV = "TAI_UNATTENDED_REVIEW";
+/** TAI-851: set on the unattended runs that only check work (review, verification), so a command that changes a PR can refuse them. A guard for a run that follows its prompt, not a lock. */
+export const UNATTENDED_CHECK_ENV = "TAI_UNATTENDED_CHECK";
 
-/** Whether `env` belongs to an unattended review run. */
-export function isUnattendedReview(env: NodeJS.ProcessEnv = process.env): boolean {
-    return Boolean(env[UNATTENDED_REVIEW_ENV]);
+/** Whether `env` belongs to an unattended run that only checks work. */
+export function isUnattendedCheck(env: NodeJS.ProcessEnv = process.env): boolean {
+    return Boolean(env[UNATTENDED_CHECK_ENV]);
 }
 
 /** The environment of one run: this process's, without the reviewer's credentials, plus what the run is given. */
