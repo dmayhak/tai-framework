@@ -100,6 +100,7 @@ import {
     resolveStoryKeyForPr,
     validateBranchName,
     validatePrTitle,
+    parseEditArgs,
 } from "../core/commands/git-pr.js";
 import {
     parseReviewFindings,
@@ -113,9 +114,9 @@ import {
     selectInlineFindings,
     renderInlineComment,
 } from "../core/git/review-findings.js";
-import { listProjectPersonaIds, loadPersonaConfig, resolveActingPersonaId, taiCliCommand, taiInstallRoot } from "../core/persona/config.js";
+import { listProjectPersonaIds, loadPersonaConfig, type PersonaConfig, resolveActingPersonaId, taiCliCommand, taiInstallRoot } from "../core/persona/config.js";
 import { describeTaiInstall, renderInstallWarning } from "../core/git/install-state.js";
-import { grantNote } from "../core/persona/permission-gate.js";
+import { canPerformGitAction, grantNote } from "../core/persona/permission-gate.js";
 import { postIssueComment } from "../core/storage/handoff.js";
 import { wallOfTextNote } from "../core/storage/readable-text.js";
 import { editIssueComment } from "../core/commands/comment-edit.js";
@@ -606,6 +607,49 @@ export async function postReviewFindings(deps: ReviewPostingDeps, repoArg: strin
         ? `\n\n(${inlineFailures.length} inline comment${inlineFailures.length === 1 ? "" : "s"} failed to post -- still listed in the summary above.)\n${inlineFailures.map((f) => `  - ${f}`).join("\n")}`
         : "";
     console.log(`# Comment posted on PR ${prId} (as ${actingHumanLabel(currentHuman)})\n\n${comment.body}${failureNote}`);
+}
+
+export interface EditPullRequestDeps {
+    readonly gitHost: GitHost;
+    readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "getIssue">;
+    readonly projectKey: string;
+    readonly loadPersona: (id: string) => Promise<PersonaConfig>;
+    /** The `--as` persona, when one was given. */
+    readonly actingPersona?: string;
+}
+
+/**
+ * TAI-848: `git-pr edit`. There is no `<ISSUE-KEY>`: permission comes from the ticket the PR is linked to, whose persona must be
+ * one that may open a PR, and so must the `--as` persona when there is one (so the Code Reviewer never edits). A new title keeps
+ * the convention `git-pr create` enforces.
+ */
+export async function editPullRequest(deps: EditPullRequestDeps, repoArg: string, gitArgs: readonly string[]): Promise<void> {
+    const [prIdArg, ...fieldArgs] = gitArgs;
+    if (!prIdArg || prIdArg.includes("=")) throw new Error("Usage: git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]");
+    const input = parseEditArgs(fieldArgs);
+    const repo = toRepoId(repoArg);
+    const pr = await deps.gitHost.getPullRequest(repo, toPullRequestId(prIdArg));
+    if (!pr) throw new Error(`PR ${prIdArg} not found on ${repo}.`);
+    if (pr.state !== "open") throw new Error(`PR ${prIdArg} on ${repo} is ${pr.state} -- only an open PR is edited.`);
+
+    const linkedKey = await findLinkedIssueForPR(deps.workTracker, deps.projectKey, pr.url);
+    const issue = linkedKey ? await deps.workTracker.getIssue(linkedKey) : null;
+    if (!issue) throw new Error(`PR ${prIdArg} is not linked to a ticket that is In Progress, so who may edit it cannot be told. Edit it on the git host.`);
+    if (!issue.persona) throw new NoOwningPersonaError(issue.key);
+    if (deps.actingPersona) {
+        const acting = await deps.loadPersona(deps.actingPersona);
+        if (!canPerformGitAction(acting, "createPullRequest")) throw new PersonaPermissionError(acting.id, "edit", "a pull request (GitHost)");
+    }
+    if (input.title !== undefined) {
+        const { storyKey, subtaskKey } = resolveStoryKeyForPr(issue);
+        validatePrTitle(input.title, storyKey, subtaskKey);
+    }
+    const scoped = new PersonaScopedGitHost(deps.gitHost, await deps.loadPersona(issue.persona));
+    const updated = await scoped.updatePullRequest(repo, pr.id, input);
+    const changed = [input.title !== undefined ? "title" : null, input.description !== undefined ? "description" : null].filter(Boolean).join(" and ");
+    console.log(`# PR ${prIdArg} ${changed} updated\n\n**${updated.title}**\n${updated.url}`);
+    const note = wallOfTextNote("description", input.description, `git-pr edit ${repo} ${prIdArg} description=…`);
+    if (note) console.log(`\n${note}`);
 }
 
 /**
@@ -2086,6 +2130,7 @@ async function main(): Promise<void> {
         const [action, ...actionArgs] = [arg, ...rest];
         const usage =
             "Usage: git-pr create <ISSUE-KEY> <REPO> <SOURCE_BRANCH> <DEST_BRANCH> <TITLE> [DESCRIPTION]\n" +
+            "     | git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]   (changes an open PR's text; approvals, comments and branches stay)\n" +
             "     | git-pr review-prep <REPO> [PR-ID]   (writes nothing to the PR or tracker: loads the Code Reviewer persona, the PR and its diff -- the review flow's entry point, TAI-425)\n" +
             "     | git-pr review <REPO> [PR-ID] <approve|requestChanges> [COMMENT]\n" +
             "     | git-pr comment <REPO> [PR-ID] <BODY>\n" +
@@ -2290,6 +2335,24 @@ async function main(): Promise<void> {
             return;
         }
 
+        if (action === "edit") {
+            const [repoArg, ...gitArgs] = actionArgs;
+            if (!repoArg) throw new Error(usage);
+            const { backend } = await gitHostSession(config);
+            await editPullRequest(
+                {
+                    gitHost: backend.gitHost,
+                    workTracker: config.backend.workTracker,
+                    projectKey: config.projectKey,
+                    loadPersona: (id) => loadPersonaConfig(config.backend.docStore, id, { spaceKey: config.spaceKey }),
+                    ...(config.actingPersona ? { actingPersona: config.actingPersona } : {}),
+                },
+                repoArg,
+                gitArgs
+            );
+            return;
+        }
+
         const [issueKey, repoArg, ...gitArgs] = actionArgs;
         if (!action || !issueKey || !repoArg) throw new Error(usage);
         const { gitHost, personaId, issue } = await resolveGitHost(config, issueKey, { forMerge: action === "merge" });
@@ -2462,7 +2525,7 @@ async function main(): Promise<void> {
         }
 
         throw new Error(
-            `Unknown git-pr action "${action}" — expected "create", "review-prep", "review", "comment", "render-findings", ` +
+            `Unknown git-pr action "${action}" — expected "create", "edit", "review-prep", "review", "comment", "render-findings", ` +
                 `"comment-findings", "unapprove", "check", or "merge".`
         );
     }

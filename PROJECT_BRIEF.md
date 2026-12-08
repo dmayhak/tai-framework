@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-06 (rev 193). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-07 (rev 194). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -1018,6 +1018,10 @@ decision.**
   Jira subtask needs exactly one assignee (§5.5), and an N-of-M approval policy has no honest single assignee.
   (`CodeReview` stays in the schema to parse historical tickets; it is not created for new work.)
 - **`git-pr create` links the PR to the `Dev` subtask** that opened it, with a Jira remote issue link.
+- **`git-pr edit <REPO> <PR-ID> [title=<TEXT>] [description=<TEXT>]` changes an open PR's text** on GitHub and Bitbucket;
+  approvals, comments, branches and reviewers stay. Permission comes from the In Progress ticket the PR is linked to:
+  its persona must be one that may open a PR, and so must the `--as` persona when given, so the Code Reviewer never
+  edits. A new title keeps the §6 prefix, and a long unbroken description gets the same note ticket text does.
 - **`Dev` stays In Progress until its PR merges**, not until the PR opens. `Deploy` ships what is already
   merged, so it waits on `Dev` being Done as well as on the test tiers and UAT.
 - **Readiness for review, testing and merging is computed live**, as three `/tai-ready` lists rather than from

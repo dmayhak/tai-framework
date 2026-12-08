@@ -18,6 +18,7 @@ import type {
     PullRequestActivity,
     PullRequestComment,
     CreatePullRequestInput,
+    UpdatePullRequestInput,
     CommitSha,
     CommitStatus,
     GitMutationResult,
@@ -169,6 +170,14 @@ export function createGitHubGitHost(client: RestClient, options: GitHubGitHostOp
         async getPullRequest(repo: RepoId, id: PullRequestId): Promise<PullRequestRef | null> {
             const pr = await rawPullRequest(repo, id);
             return pr ? toPullRequestRef(pr, repo, await reviews(repo, id), allowSelfReview) : null;
+        },
+
+        async updatePullRequest(repo: RepoId, id: PullRequestId, input: UpdatePullRequestInput): Promise<PullRequestRef> {
+            const pr = await client.request<GitHubPullRequestJson>("PATCH", `${base(repo)}/pulls/${id}`, {
+                ...(input.title !== undefined ? { title: input.title } : {}),
+                ...(input.description !== undefined ? { body: input.description } : {}),
+            });
+            return toPullRequestRef(pr, repo, await reviews(repo, id), allowSelfReview);
         },
 
         // Reviews are read for open PRs only: a closed PR's reviewers are only its requested ones.

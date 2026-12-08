@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 194 (2026-12-07)
+
+**TAI-848 (Dev TAI-849): `git-pr edit` changes a PR's title or description.** A wrong count in an HSA PR description could only be corrected in the Bitbucket UI.
+
+* `GitHost.updatePullRequest` on both hosts. Bitbucket's update is a PUT, so the current title and reviewers are sent back unchanged.
+* Permission follows the linked ticket's `createPullRequest` grant, and the `--as` persona's when given; the Code Reviewer cannot edit.
+* A new title must keep the prefix `git-pr create` requires. The CLI adds no footer to PR descriptions, so there is none to preserve.
+
 ## rev 193 (2026-12-06)
 
 **TAI-846 (Dev TAI-847): `force=true` never overrides the host's required-review rule, and a refusal says so.** Found when PR 86's merge with `force=true` after a text-only fix was refused by GitHub ("At least 1 approving review is required").

@@ -69,6 +69,8 @@ export interface BitbucketPullRequestJson {
     // therefore `reviewers` — is real and populated on `listPullRequests` results too,
     // verified live. `getPullRequest` (the single-PR endpoint) was never affected either way.
     readonly participants?: readonly BitbucketParticipantJson[];
+    /** Requested reviewers; on the single-PR endpoint, which `updatePullRequest` reads (TAI-848). */
+    readonly reviewers?: readonly BitbucketUserJson[];
     readonly created_on: string;
     readonly updated_on: string;
     readonly links: { readonly html: { readonly href: string } };

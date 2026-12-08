@@ -18,6 +18,7 @@ import type {
     PullRequestActivity,
     PullRequestComment,
     CreatePullRequestInput,
+    UpdatePullRequestInput,
     CommitSha,
     CommitStatus,
     GitMutationResult,
@@ -132,6 +133,23 @@ export function createBitbucketGitHost(client: RestClient): GitHost {
                 `/repositories/${workspace}/${slug}/pullrequests/${id}`
             );
             return pr ? toPullRequestRef(pr, repo) : null;
+        },
+
+        // TAI-848: Bitbucket's update is a PUT, so the title and the reviewers are always sent back as they are: leaving
+        // them out is not documented to keep them.
+        async updatePullRequest(repo: RepoId, id: PullRequestId, input: UpdatePullRequestInput): Promise<PullRequestRef> {
+            const { workspace, slug } = splitRepoId(repo);
+            const path = `/repositories/${workspace}/${slug}/pullrequests/${id}`;
+            const current = await client.request<BitbucketPullRequestJson>("GET", path);
+            const description = input.description ?? current.description;
+            const pr = await client.request<BitbucketPullRequestJson>("PUT", path, {
+                title: input.title ?? current.title,
+                ...(description !== undefined ? { description } : {}),
+                ...(current.reviewers
+                    ? { reviewers: current.reviewers.map((u) => (u.account_id ? { account_id: u.account_id } : { uuid: u.uuid })) }
+                    : {}),
+            });
+            return toPullRequestRef(pr, repo);
         },
 
         async listPullRequests(

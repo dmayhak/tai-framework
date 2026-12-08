@@ -119,6 +119,12 @@ export interface CreatePullRequestInput {
     readonly reviewers?: readonly HumanRef[];
 }
 
+/** TAI-848: what `git-pr edit` may change; a field left out is kept as it is. */
+export interface UpdatePullRequestInput {
+    readonly title?: string;
+    readonly description?: string;
+}
+
 /**
  * TAI-207: what `GitHost.addInlineComment` needs to anchor a comment to one line of one
  * file in a PR's diff. `line` is the DESTINATION-side (new-file) line number only — the
@@ -217,6 +223,8 @@ export interface GitHost {
 
     createPullRequest(input: CreatePullRequestInput): Promise<PullRequestRef>;
     getPullRequest(repo: RepoId, id: PullRequestId): Promise<PullRequestRef | null>;
+    /** TAI-848: changes a PR's title and/or description; branches, reviewers, approvals and comments are left alone. */
+    updatePullRequest(repo: RepoId, id: PullRequestId, input: UpdatePullRequestInput): Promise<PullRequestRef>;
     /**
      * TAI-562: with `updatedSince` (an ISO 8601 instant), only PRs updated at or after it, read newest-updated first and
      * stopping as soon as the history is older than that, so the cost does not grow with the repo's age. Without it,

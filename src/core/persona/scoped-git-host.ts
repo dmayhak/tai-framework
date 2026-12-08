@@ -24,6 +24,7 @@ import type {
     CommitStatus,
     CreateCommitStatusInput,
     CreatePullRequestInput,
+    UpdatePullRequestInput,
     GitHost,
     GitMutationResult,
     InlineCommentInput,
@@ -73,6 +74,14 @@ export class PersonaScopedGitHost implements GitHost {
 
     getPullRequest(repo: RepoId, id: PullRequestId): Promise<PullRequestRef | null> {
         return this.inner.getPullRequest(repo, id);
+    }
+
+    // TAI-848: whoever may open a PR may edit its title and description.
+    async updatePullRequest(repo: RepoId, id: PullRequestId, input: UpdatePullRequestInput): Promise<PullRequestRef> {
+        if (!canPerformGitAction(this.persona, "createPullRequest")) {
+            throw new PersonaPermissionError(this.persona.id, "edit", "a pull request (GitHost)");
+        }
+        return this.inner.updatePullRequest(repo, id, input);
     }
 
     listPullRequests(repo: RepoId, state?: PullRequestState, options?: ListPullRequestsOptions): Promise<readonly PullRequestRef[]> {

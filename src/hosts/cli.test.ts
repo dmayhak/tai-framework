@@ -54,6 +54,8 @@ import {
     isHelpRequest,
     renderUsage,
     postReviewDecision,
+    editPullRequest,
+    type EditPullRequestDeps,
     postReviewFindings,
     gitPrActionNeedsRoster,
     type ReviewerHostAction,
@@ -63,6 +65,9 @@ import {
     type ResolvedConfig,
 } from "./cli.js";
 import type { IssueFilter, IssueKey, WorkTracker } from "../core/storage/interface.js";
+import type { GitHost } from "../core/git/interface.js";
+import { loadPersonaConfig } from "../core/persona/config.js";
+import { PersonaPermissionError } from "../core/persona/scoped-work-tracker.js";
 import type { InitState } from "../core/commands/target-init.js";
 
 const AUTHOR: HumanRef = { id: toHumanId("del@example.com"), displayName: "Del", email: "del@example.com" };
@@ -1458,5 +1463,53 @@ describe("renderCommentPosted (issue comment output, TAI-833)", () => {
         const out = renderCommentPosted("TAI-1", { comment: comment("11570", wall), replaced: false }, wall);
         assert.match(out, /Rewrite it with `issue comment-edit TAI-1 11570 …`/);
         assert.doesNotMatch(out, /<COMMENT-ID>/);
+    });
+});
+
+describe("git-pr edit (TAI-848)", () => {
+    const url = "https://example.test/pr/7";
+
+    function setup(state = "open") {
+        const updates: unknown[] = [];
+        const pr = { id: "7", repo: "acme/widgets", state, title: "TAI-1 - TAI-2 - old", url };
+        const gitHost = {
+            getPullRequest: async () => pr,
+            updatePullRequest: async (_r: unknown, _i: unknown, input: object) => (updates.push(input), { ...pr, ...input }),
+        } as unknown as GitHost;
+        const issue = { key: "TAI-2", issueType: "dev", parentKey: "TAI-1", persona: "developer" };
+        const deps = {
+            gitHost,
+            workTracker: { search: async () => [issue], getRemoteLinks: async () => [{ url }], getIssue: async () => issue },
+            projectKey: "TAI",
+            loadPersona: (id: string) => loadPersonaConfig({ getPage: async () => null, search: async () => [] } as never, id, { spaceKey: "TAI" }),
+        } as unknown as EditPullRequestDeps;
+        return { deps, updates };
+    }
+
+    it("changes the description for the ticket's persona", async () => {
+        const { deps, updates } = setup();
+        await editPullRequest(deps, "acme/widgets", ["7", "description=fixed"]);
+        assert.deepEqual(updates, [{ description: "fixed" }]);
+    });
+
+    it("lets every PR-owning persona edit and refuses the Code Reviewer", async () => {
+        for (const actingPersona of ["developer", "pm", "architect", "tester", "dba"]) {
+            const { deps, updates } = setup();
+            await editPullRequest({ ...deps, actingPersona }, "acme/widgets", ["7", "description=x"]);
+            assert.equal(updates.length, 1, actingPersona);
+        }
+        const { deps, updates } = setup();
+        await assert.rejects(editPullRequest({ ...deps, actingPersona: "code-reviewer" }, "acme/widgets", ["7", "description=x"]), PersonaPermissionError);
+        assert.deepEqual(updates, []);
+    });
+
+    it("refuses a title that drops the ticket prefix, a closed PR, and bad arguments", async () => {
+        const { deps, updates } = setup();
+        await assert.rejects(editPullRequest(deps, "acme/widgets", ["7", "title=new"]), /should start with/);
+        await assert.rejects(editPullRequest(setup("merged").deps, "acme/widgets", ["7", "description=x"]), /only an open PR/);
+        await assert.rejects(editPullRequest(deps, "acme/widgets", ["7"]), /needs title=/);
+        await assert.rejects(editPullRequest(deps, "acme/widgets", ["7", "body=x"]), /takes title=/);
+        await assert.rejects(editPullRequest(deps, "acme/widgets", ["description=x"]), /Usage/);
+        assert.deepEqual(updates, []);
     });
 });

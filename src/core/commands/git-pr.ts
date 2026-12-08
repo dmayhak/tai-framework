@@ -233,6 +233,23 @@ export function validatePrTitle(title: string, storyKey: IssueKey, subtaskKey: I
     }
 }
 
+/** TAI-848: `git-pr edit`'s `title=`/`description=` arguments. At least one, none empty, nothing else. */
+export function parseEditArgs(args: readonly string[]): { readonly title?: string; readonly description?: string } {
+    const out: { title?: string; description?: string } = {};
+    for (const arg of args) {
+        const match = /^(title|description)=([\s\S]*)$/.exec(arg);
+        if (!match) throw new Error(`git-pr edit takes title=<TEXT> and description=<TEXT>, not "${arg}". Quote a value with spaces.`);
+        const field = match[1] as "title" | "description";
+        if (out[field] !== undefined) throw new Error(`git-pr edit: ${field}= was given twice.`);
+        if (match[2]!.trim() === "") throw new Error(`git-pr edit: ${field}= is empty.`);
+        out[field] = match[2]!;
+    }
+    if (out.title === undefined && out.description === undefined) {
+        throw new Error("git-pr edit needs title=<TEXT>, description=<TEXT>, or both.");
+    }
+    return out;
+}
+
 // ---------- Argument parsing: `[PR-ID]` optional, but never guessed silently ----------
 //
 // Gemini CLI review of this Story's own first pass (PR #15) found a real safety hazard:
