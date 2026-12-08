@@ -8,7 +8,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 * `GitHost.updatePullRequest` on both hosts. Bitbucket's update is a PUT, so the current title and reviewers are sent back unchanged.
 * Permission follows the linked ticket's `createPullRequest` grant, and the `--as` persona's when given; `--as code-reviewer` is refused. A PR linked to any In Progress issue type can be edited, a Feasibility subtask's included.
-* No allow rule for unattended runs: the command is for attended sessions.
+* The build allow rules include `git-pr edit`, so an unattended run can correct its own PR. A clone already set up reports the rule as missing until it is added.
 * A new title must keep the prefix `git-pr create` requires. The CLI adds no footer to PR descriptions, so there is none to preserve.
 
 ## rev 193 (2026-12-06)

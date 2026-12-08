@@ -13,7 +13,7 @@ const CLI = `npx --prefix ${HOME} tsx ${HOME}/src/hosts/cli.ts`;
 describe("build allow rules (TAI-649)", () => {
     it("covers the commands a build uses and never allows merge, review or init", () => {
         const { allow } = buildRunRules(HOME);
-        for (const sub of ["issue", "work", "git-pr create", "git-pr check"]) assert.ok(allow.includes(`Bash(${CLI} ${sub} *)`), sub);
+        for (const sub of ["issue", "work", "git-pr create", "git-pr edit", "git-pr check"]) assert.ok(allow.includes(`Bash(${CLI} ${sub} *)`), sub);
         assert.ok(allow.includes("Bash(git push -u origin *)"));
         for (const rule of allow) assert.doesNotMatch(rule, /git-pr merge|git-pr review|\binit\b/);
     });
