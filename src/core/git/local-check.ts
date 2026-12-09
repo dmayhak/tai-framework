@@ -16,6 +16,8 @@
  */
 
 import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -118,6 +120,40 @@ export function runCheckCommand(command: string, cwd: string, env: NodeJS.Proces
         });
         child.on("close", (code) => finish(code));
     });
+}
+
+/**
+ * Runs `command` in a temporary git worktree of `commit`, not in the clone itself (TAI-854). The clone holds
+ * files CI never has, an untracked `.env` and `.tai`; a child process started in it would load them, so
+ * a test could pass here and fail in CI. The worktree has exactly the tracked files of the commit. The
+ * clone's installed `node_modules` is linked in, since CI installs dependencies too and a check cannot
+ * run without them. The link is the clone's own folder: the command can write into it, and the dependencies are
+ * what the clone has installed, not what the PR's lockfile says. The worktree is removed afterwards, whatever the command did.
+ */
+export async function runCheckInCleanCheckout(command: string, cwd: string, commit: string, env: NodeJS.ProcessEnv = checkEnvironment()): Promise<CheckRun> {
+    const parent = await mkdtemp(path.join(os.tmpdir(), "tai-check-"));
+    const dir = path.join(parent, "checkout");
+    try {
+        try {
+            await execFileAsync("git", ["worktree", "add", "--detach", dir, commit], { cwd });
+        } catch (err) {
+            const detail = err instanceof Error ? err.message : String(err);
+            throw new Error(`Could not make a clean checkout of ${commit.slice(0, 12)} to run the check in (is the commit in this clone? try \`git fetch\`): ${detail}`, { cause: err });
+        }
+        // The worktree's root is the repo's top level, so link that folder's node_modules and run in the same subfolder `cwd` is.
+        const top = (await execFileAsync("git", ["rev-parse", "--show-toplevel"], { cwd })).stdout.trim();
+        const modules = path.join(top, "node_modules");
+        const linked = existsSync(modules);
+        if (linked) await symlink(modules, path.join(dir, "node_modules"), "dir");
+        const run = await runCheckCommand(command, path.join(dir, path.relative(await realpath(top), await realpath(cwd))), env);
+        if (linked || run.passed) return run;
+        const note = "Note: this clone has no node_modules, so none was linked into the clean checkout. Install dependencies here and run the check again if the failure below is a missing module.";
+        return { ...run, outputTail: run.outputTail === "" ? note : `${note}\n\n${run.outputTail}` };
+    } finally {
+        await execFileAsync("git", ["worktree", "remove", "--force", dir], { cwd }).catch(() => undefined);
+        await execFileAsync("git", ["worktree", "prune"], { cwd }).catch(() => undefined);
+        await rm(parent, { recursive: true, force: true });
+    }
 }
 
 /** The commit status that records `run`: who ran it, where, the command and how it ended. */

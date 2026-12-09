@@ -130,7 +130,7 @@ import {
     performLocalCheck,
     readWorkingTree,
     renderLocalCheckOutcome,
-    runCheckCommand,
+    runCheckInCleanCheckout,
 } from "../core/git/local-check.js";
 import {
     projectContextBudgetFromEnv,
@@ -2278,7 +2278,7 @@ async function main(): Promise<void> {
                 pullRequest: pr,
                 command,
                 readTree: () => readWorkingTree(cwd, config.taiRoot),
-                run: (cmd) => runCheckCommand(cmd, cwd),
+                run: (cmd) => runCheckInCleanCheckout(cmd, cwd, pr.sourceCommit),
                 machine: machineName(),
             });
             console.log(renderLocalCheckOutcome(outcome, String(prId)));

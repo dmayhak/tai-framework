@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-08 (rev 196). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-08 (rev 197). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -1049,7 +1049,13 @@ decision.**
      `git-pr check` runs that command on the PR's head commit — from a clean working tree at exactly that
      commit, or it refuses — and records the outcome on the commit as a status naming who ran it and where
      (`git/local-check.ts`, ADR page 55672833). The tree is read again after the command: if it changed
-     tracked files or the head moved, nothing is recorded. The command runs without TAI's own settings (no
+     tracked files or the head moved, nothing is recorded. **Where it runs and what it can see (TAI-854):** the command
+     runs in a temporary git worktree of the PR's head commit, not in the clone, and the worktree is removed afterwards. It sees
+     the commit's tracked files and a link to the clone's installed `node_modules` (CI installs dependencies too; the link is the clone's own
+     folder, so the command can write into it, and the dependencies are the clone's, which may differ from what the PR's lockfile gives CI;
+     with no `node_modules` in the clone nothing is linked and a failing check says so), and
+     nothing else: not the clone's untracked `.env` or `.tai`, so a test that starts the CLI in a child process cannot pass
+     on settings CI does not have. Other ignored files in the clone (a build output, say) are not there either. The command runs without TAI's own settings (no
      `TAI_*` or `BITBUCKET_*` variable, nor `GITHUB_TOKEN` or `GH_TOKEN`, reaches it), so the PR's code does not see TAI's credentials. No `tai-check`
      status on the commit refuses the merge (a CI status does not stand in for it). It is how a
      project with no CI on pull requests gets its suite run before a merge; the result is self-attested. A
