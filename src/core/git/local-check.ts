@@ -133,7 +133,12 @@ export async function runCheckInCleanCheckout(command: string, cwd: string, comm
     const parent = await mkdtemp(path.join(os.tmpdir(), "tai-check-"));
     const dir = path.join(parent, "checkout");
     try {
-        await execFileAsync("git", ["worktree", "add", "--detach", dir, commit], { cwd });
+        try {
+            await execFileAsync("git", ["worktree", "add", "--detach", dir, commit], { cwd });
+        } catch (err) {
+            const detail = err instanceof Error ? err.message : String(err);
+            throw new Error(`Could not make a clean checkout of ${commit.slice(0, 12)} to run the check in (is the commit in this clone? try \`git fetch\`): ${detail}`, { cause: err });
+        }
         const modules = path.join(cwd, "node_modules");
         if (existsSync(modules)) await symlink(modules, path.join(dir, "node_modules"), "dir");
         return await runCheckCommand(command, dir, env);

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -43,6 +43,34 @@ describe("the check runs in a clean checkout of the head (TAI-854)", () => {
         } finally {
             await rm(dir, { recursive: true, force: true });
         }
+    });
+
+    it("a real child process that looks for the clone's .env finds none", async () => {
+        const { dir, head } = await repoWithUntracked();
+        try {
+            const probe = `node -e "process.exit(require('node:fs').existsSync('.env') || require('node:fs').existsSync('.tai') ? 1 : 0)"`;
+            const run = await runCheckInCleanCheckout(probe, dir, head);
+            assert.equal(run.passed, true, run.outputTail);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("says what went wrong when the commit is not in the clone, and leaves nothing behind", async () => {
+        const { dir } = await repoWithUntracked();
+        try {
+            await assert.rejects(runCheckInCleanCheckout("true", dir, "0".repeat(40)), /Could not make a clean checkout of 000000000000/);
+            assert.equal(execFileSync("git", ["worktree", "list"], { cwd: dir, encoding: "utf8" }).trim().split("\n").length, 1);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("git-pr check runs the command through the clean checkout, not the clone", async () => {
+        const source = await readFile(new URL("../../hosts/cli.ts", import.meta.url), "utf8");
+        const action = source.slice(source.indexOf('if (action === "check")'), source.indexOf('if (action === "comments")'));
+        assert.match(action, /run: \(cmd\) => runCheckInCleanCheckout\(cmd, cwd, pr\.sourceCommit\)/);
+        assert.doesNotMatch(action, /runCheckCommand/);
     });
 
     it("leaves no worktree behind and does not touch the clone", async () => {
