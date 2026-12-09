@@ -158,6 +158,7 @@ import {
     DependencyRelation,
     isSubtaskIssueType,
     subtaskOutsideMapNote,
+    retiredSubtaskRefusal,
     Status,
     SubtaskType,
     DEFAULT_PERSONA_DISPLAY_NAME,
@@ -3034,9 +3035,8 @@ async function main(): Promise<void> {
                         "  With 2+ humans on the persona and nobody named, the ticket is created UNASSIGNED and a ranked " +
                         "'Needs an assignee' list is printed (see also: issue suggest <KEY>) -- offer it to the human, " +
                         "including 'Leave unassigned' (TAI-419).\n" +
-                        '  <ISSUE-TYPE> is TAI\'s own internal value (e.g. "bug", "dev", "code-review", ' +
-                        '"integration-test") -- see StoryType/SubtaskType in story-schema.ts -- NOT the raw Jira ' +
-                        'display name ("Bug", "Dev", "CodeReview").\n' +
+                        '  <ISSUE-TYPE> is TAI\'s own internal value (e.g. "bug", "dev", "integration-test") -- see StoryType/SubtaskType in story-schema.ts -- NOT the raw Jira ' +
+                        'display name ("Bug", "Dev", "IntegrationTest").\n' +
                         "  allowDuplicate=true opts out of the one-per-story-instance duplicate-subtask guard " +
                         "(TAI-226/228) -- only for a deliberate redo of a normally-singleton subtask type.\n" +
                         "  persona= defaults to the type's owner (a subtask) or PM (story-level, Epic); only a spike-task " +
@@ -3045,6 +3045,8 @@ async function main(): Promise<void> {
                         "automatically (TAI-292) -- pass priority= explicitly to override."
                 );
             }
+            const retiredRefusal = retiredSubtaskRefusal(issueType);
+            if (retiredRefusal) throw new Error(retiredRefusal);
             const fields = parseKeyValueArgs(kv);
             // TAI-409: an omitted persona= falls back to the documented default for the type (the
             // owner for a subtask, PM for story-level and Epic), BEFORE assignment, so the
