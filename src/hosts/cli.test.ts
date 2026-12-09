@@ -1,4 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
@@ -13,7 +16,7 @@ import {
     type IssueLink,
     type Page,
 } from "../core/storage/interface.js";
-import { DependencyRelation, Persona, Status, StoryType, SubtaskType } from "../core/schema/story-schema.js";
+import { DependencyRelation, Persona, retiredSubtaskRefusal, Status, StoryType, SubtaskType } from "../core/schema/story-schema.js";
 import {
     normalizeStatusArg,
     parseReadyPersonaArg,
@@ -1556,5 +1559,20 @@ describe("git-pr edit (TAI-848)", () => {
         await assert.rejects(editPullRequest(deps, "acme/widgets", ["7", "body=x"]), /takes title=/);
         await assert.rejects(editPullRequest(deps, "acme/widgets", ["description=x"]), /Usage/);
         assert.deepEqual(updates, []);
+    });
+});
+
+describe("issue create refuses the retired code-review type (TAI-676 AC-1)", () => {
+    it("exits non-zero with the refusal, before any backend is reached", () => {
+        const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
+        // No Jira settings in the environment: if the guard moved below ticket creation, the run
+        // would fail with a different error instead of the refusal.
+        const result = spawnSync(
+            process.execPath,
+            ["--import", "tsx", cli, "issue", "create", "TAIT", "code-review", "probe", "parent=TAIT-1"],
+            { env: { PATH: process.env["PATH"] ?? "", HOME: tmpdir() }, encoding: "utf8" }
+        );
+        assert.notEqual(result.status, 0);
+        assert.ok((result.stderr + result.stdout).includes(retiredSubtaskRefusal(SubtaskType.CodeReview)!));
     });
 });
