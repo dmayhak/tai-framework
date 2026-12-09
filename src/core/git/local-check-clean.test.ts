@@ -56,6 +56,19 @@ describe("the check runs in a clean checkout of the head (TAI-854)", () => {
         }
     });
 
+    it("says so when the clone has no node_modules and the check fails", async () => {
+        const { dir, head } = await repoWithUntracked();
+        try {
+            await rm(path.join(dir, "node_modules"), { recursive: true });
+            const run = await runCheckInCleanCheckout("echo boom; false", dir, head);
+            assert.equal(run.passed, false);
+            assert.match(run.outputTail, /no node_modules/);
+            assert.match(run.outputTail, /boom/);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
     it("says what went wrong when the commit is not in the clone, and leaves nothing behind", async () => {
         const { dir } = await repoWithUntracked();
         try {

@@ -7,6 +7,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 **TAI-853 (Dev TAI-854): `git-pr check` runs in a clean checkout of the PR's head.** The first live Bob run (TAI-677, PR 90) passed the check locally and failed in CI: the clone's untracked `.env` and `.tai` were loaded by a test's child process.
 
 * `runCheckInCleanCheckout` makes a temporary git worktree at the head commit, links the clone's `node_modules` into it, runs the command there and removes the worktree. Chosen over moving `.env` and `.tai` aside, which would touch the person's files and could leave them displaced if the run died.
+* The linked `node_modules` is the clone's own (writable, possibly different from the lockfile's); a failing check in a clone with none says so (PR 91 review).
 * The brief's description of the check says where it runs and what it can see. `local-check-clean.test.ts` covers it.
 
 ## rev 196 (2026-12-08)

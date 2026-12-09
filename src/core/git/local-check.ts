@@ -127,7 +127,8 @@ export function runCheckCommand(command: string, cwd: string, env: NodeJS.Proces
  * files CI never has, an untracked `.env` and `.tai`; a child process started in it would load them, so
  * a test could pass here and fail in CI. The worktree has exactly the tracked files of the commit. The
  * clone's installed `node_modules` is linked in, since CI installs dependencies too and a check cannot
- * run without them. The worktree is removed afterwards, whatever the command did.
+ * run without them. The link is the clone's own folder: the command can write into it, and the dependencies are
+ * what the clone has installed, not what the PR's lockfile says. The worktree is removed afterwards, whatever the command did.
  */
 export async function runCheckInCleanCheckout(command: string, cwd: string, commit: string, env: NodeJS.ProcessEnv = checkEnvironment()): Promise<CheckRun> {
     const parent = await mkdtemp(path.join(os.tmpdir(), "tai-check-"));
@@ -140,8 +141,12 @@ export async function runCheckInCleanCheckout(command: string, cwd: string, comm
             throw new Error(`Could not make a clean checkout of ${commit.slice(0, 12)} to run the check in (is the commit in this clone? try \`git fetch\`): ${detail}`, { cause: err });
         }
         const modules = path.join(cwd, "node_modules");
-        if (existsSync(modules)) await symlink(modules, path.join(dir, "node_modules"), "dir");
-        return await runCheckCommand(command, dir, env);
+        const linked = existsSync(modules);
+        if (linked) await symlink(modules, path.join(dir, "node_modules"), "dir");
+        const run = await runCheckCommand(command, dir, env);
+        if (linked || run.passed) return run;
+        const note = "Note: this clone has no node_modules, so none was linked into the clean checkout. Install dependencies here and run the check again if the failure below is a missing module.";
+        return { ...run, outputTail: run.outputTail === "" ? note : `${note}\n\n${run.outputTail}` };
     } finally {
         await execFileAsync("git", ["worktree", "remove", "--force", dir], { cwd }).catch(() => undefined);
         await execFileAsync("git", ["worktree", "prune"], { cwd }).catch(() => undefined);
