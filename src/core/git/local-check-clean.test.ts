@@ -35,6 +35,22 @@ describe("the check runs in a clean checkout of the head (TAI-854)", () => {
         }
     });
 
+    it("run from a subfolder, links the top level's node_modules and runs in the same subfolder", async () => {
+        const { dir } = await repoWithUntracked();
+        try {
+            const git = (...args: string[]): string => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+            await mkdir(path.join(dir, "sub"));
+            await writeFile(path.join(dir, "sub", "b.txt"), "b");
+            git("add", ".");
+            git("commit", "-q", "-m", "two");
+            const head = git("rev-parse", "HEAD").trim();
+            const run = await runCheckInCleanCheckout("test -f b.txt && test -f ../node_modules/dep.txt", path.join(dir, "sub"), head);
+            assert.equal(run.passed, true, run.outputTail);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
     it("fails a command that only passes because of the clone's .env", async () => {
         const { dir, head } = await repoWithUntracked();
         try {
@@ -92,6 +108,7 @@ describe("the check runs in a clean checkout of the head (TAI-854)", () => {
             await runCheckInCleanCheckout("true", dir, head);
             assert.equal(execFileSync("git", ["worktree", "list"], { cwd: dir, encoding: "utf8" }).trim().split("\n").length, 1);
             assert.equal((await readWorkingTree(dir, ".tai")).porcelain.trim(), "");
+            assert.equal(await readFile(path.join(dir, "node_modules", "dep.txt"), "utf8"), "d");
         } finally {
             await rm(dir, { recursive: true, force: true });
         }

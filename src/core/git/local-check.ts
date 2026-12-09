@@ -17,7 +17,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -140,10 +140,12 @@ export async function runCheckInCleanCheckout(command: string, cwd: string, comm
             const detail = err instanceof Error ? err.message : String(err);
             throw new Error(`Could not make a clean checkout of ${commit.slice(0, 12)} to run the check in (is the commit in this clone? try \`git fetch\`): ${detail}`, { cause: err });
         }
-        const modules = path.join(cwd, "node_modules");
+        // The worktree's root is the repo's top level, so link that folder's node_modules and run in the same subfolder `cwd` is.
+        const top = (await execFileAsync("git", ["rev-parse", "--show-toplevel"], { cwd })).stdout.trim();
+        const modules = path.join(top, "node_modules");
         const linked = existsSync(modules);
         if (linked) await symlink(modules, path.join(dir, "node_modules"), "dir");
-        const run = await runCheckCommand(command, dir, env);
+        const run = await runCheckCommand(command, path.join(dir, path.relative(await realpath(top), await realpath(cwd))), env);
         if (linked || run.passed) return run;
         const note = "Note: this clone has no node_modules, so none was linked into the clean checkout. Install dependencies here and run the check again if the failure below is a missing module.";
         return { ...run, outputTail: run.outputTail === "" ? note : `${note}\n\n${run.outputTail}` };
