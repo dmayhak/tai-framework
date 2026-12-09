@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 196 (2026-12-08)
+
+**TAI-676 (Dev TAI-677): `issue create` refuses the retired `code-review` subtask type.** A session created two on 2026-10-27 (TAI-672, TAI-674); Jira Free cannot delete them and they skew a Story's progress bar.
+
+* `retiredSubtaskRefusal` in `story-schema.ts` refuses `code-review` before any ticket is made, says review happens on the PR and names the types a Story expects. Other out-of-map types still create the ticket and print the TAI-479 note.
+* The `issue create` usage text and `docs/target-project-setup-checklist.md` no longer list `code-review` or `CodeReview` as a type to create. The type stays in `SubtaskType`, so historical tickets parse and `issue transition` and `issue update` work on them.
+
 ## rev 195 (2026-12-08)
 
 **TAI-851 (Dev TAI-852): the unattended review and verification runs cannot run `git-pr edit`.** The reach question from the PR 88 review, ruled by the human.

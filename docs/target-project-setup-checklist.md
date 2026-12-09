@@ -126,7 +126,7 @@ Defect: bug
 ```
 ````
 
-`issue create`'s `<ISSUE-TYPE>` argument (`dev`, `code-review`, `bug`, …) is the exact
+`issue create`'s `<ISSUE-TYPE>` argument (`dev`, `integration-test`, `bug`, …) is the exact
 vocabulary the right-hand side accepts — see `SubtaskType`/`StoryType` in
 `story-schema.ts` for the full list. `init jira` (below) honors this page once
 `TAI_SPACE_KEY` is set — on a fresh project it may not exist yet on the very first run;

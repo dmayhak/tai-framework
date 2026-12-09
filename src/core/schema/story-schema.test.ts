@@ -30,6 +30,7 @@ import {
     ALWAYS_HUMAN_GATED_SUBTASKS,
     STORY_SUBTASK_MAP,
     subtaskOutsideMapNote,
+    retiredSubtaskRefusal,
     type SubtaskPrecedenceRule,
 } from "./story-schema.js";
 
@@ -574,6 +575,27 @@ describe("an absent subtask passes its predecessors through (TAI-463)", () => {
             .map((r) => `${r.before}>${r.after}`)
             .sort();
         assert.deepEqual(added, ["dev>uat", "uat>deploy"]);
+    });
+});
+
+describe("retiredSubtaskRefusal (TAI-676)", () => {
+    it("refuses code-review, says review is on the PR and names the types a Story expects", () => {
+        const refusal = retiredSubtaskRefusal(SubtaskType.CodeReview)!;
+        assert.match(refusal, /^Refused: `code-review` is a retired subtask type\. Review happens on the PR/);
+        assert.match(refusal, /no ticket was created/);
+        for (const type of STORY_SUBTASK_MAP[StoryType.Story]) assert.ok(refusal.includes(type), type);
+    });
+
+    it("is null for every other type, so out-of-map types still get only the note", () => {
+        for (const type of [...Object.values(SubtaskType), ...Object.values(StoryType), "epic"]) {
+            if (type === SubtaskType.CodeReview) continue;
+            assert.equal(retiredSubtaskRefusal(type), null, type);
+        }
+    });
+
+    it("code-review stays a known subtask type, so historical tickets parse", () => {
+        assert.ok(Object.values(SubtaskType).includes(SubtaskType.CodeReview));
+        assert.match(subtaskOutsideMapNote(SubtaskType.CodeReview, StoryType.Story)!, /retired/);
     });
 });
 

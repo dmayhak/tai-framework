@@ -273,6 +273,20 @@ export const STORY_SUBTASK_MAP: Record<StoryType, SubtaskType[]> = {
 };
 
 /**
+ * The refusal `issue create` gives, before any ticket exists, for a retired subtask type (`code-review`).
+ * Unlike the other out-of-map types (a note, see `subtaskOutsideMapNote`), this one has no judgment call:
+ * review happens on the PR, and a stray ticket cannot be deleted on Jira Free. `null` for every other type.
+ * The type stays in `SubtaskType` only so historical tickets parse.
+ */
+export function retiredSubtaskRefusal(issueType: string): string | null {
+    if (issueType !== SubtaskType.CodeReview) return null;
+    return (
+        `Refused: \`${SubtaskType.CodeReview}\` is a retired subtask type. Review happens on the PR (git-pr review-prep), not on a ticket, so no ticket was created. ` +
+        `A Story expects these subtask types: ${STORY_SUBTASK_MAP[StoryType.Story].join(", ")}.`
+    );
+}
+
+/**
  * TAI-479 (human decision TAI-455): the note `issue create` prints when a subtask's type is not
  * listed in `STORY_SUBTASK_MAP` for its parent's type. A note, never a refusal: a human or a persona
  * may have a real reason, and the ticket already exists. `null` when the type is listed, and when
