@@ -16,6 +16,8 @@
  */
 
 import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -118,6 +120,28 @@ export function runCheckCommand(command: string, cwd: string, env: NodeJS.Proces
         });
         child.on("close", (code) => finish(code));
     });
+}
+
+/**
+ * Runs `command` in a temporary git worktree of `commit`, not in the clone itself (TAI-854). The clone holds
+ * files CI never has, an untracked `.env` and `.tai`; a child process started in it would load them, so
+ * a test could pass here and fail in CI. The worktree has exactly the tracked files of the commit. The
+ * clone's installed `node_modules` is linked in, since CI installs dependencies too and a check cannot
+ * run without them. The worktree is removed afterwards, whatever the command did.
+ */
+export async function runCheckInCleanCheckout(command: string, cwd: string, commit: string, env: NodeJS.ProcessEnv = checkEnvironment()): Promise<CheckRun> {
+    const parent = await mkdtemp(path.join(os.tmpdir(), "tai-check-"));
+    const dir = path.join(parent, "checkout");
+    try {
+        await execFileAsync("git", ["worktree", "add", "--detach", dir, commit], { cwd });
+        const modules = path.join(cwd, "node_modules");
+        if (existsSync(modules)) await symlink(modules, path.join(dir, "node_modules"), "dir");
+        return await runCheckCommand(command, dir, env);
+    } finally {
+        await execFileAsync("git", ["worktree", "remove", "--force", dir], { cwd }).catch(() => undefined);
+        await execFileAsync("git", ["worktree", "prune"], { cwd }).catch(() => undefined);
+        await rm(parent, { recursive: true, force: true });
+    }
 }
 
 /** The commit status that records `run`: who ran it, where, the command and how it ended. */
