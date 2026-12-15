@@ -30,6 +30,9 @@ import {
     ciVerdict,
     isMergeConflict,
     findLinkedIssueForPR,
+    runMergeFollowUps,
+    closeAlreadyMergedPullRequest,
+    renderMergeFollowUp,
     resolveStoryKeyForPr,
     validateBranchName,
     validatePrTitle,
@@ -498,5 +501,140 @@ describe("validatePrTitle", () => {
         // testing for a false positive, just documenting that only the required prefix is
         // enforced, not the rest of the title's content.
         assert.doesNotThrow(() => validatePrTitle("TAI-112 - TAI-113 - some description", story, null));
+    });
+});
+
+describe("runMergeFollowUps (TAI-861)", () => {
+    const repo = toRepoId("w/r");
+    const prId = toPullRequestId("9");
+    const key = toIssueKey("TAI-5");
+
+    function fakes(opts: { transitionFails?: boolean; commentFails?: boolean } = {}) {
+        const calls: string[] = [];
+        return {
+            calls,
+            workTracker: {
+                async transition(k: IssueKey, status: Status) {
+                    calls.push(`transition ${k} ${status}`);
+                    if (opts.transitionFails) throw new Error("transition refused");
+                    return undefined as never;
+                },
+            },
+            gitHost: {
+                async addPullRequestComment() {
+                    calls.push("comment");
+                    if (opts.commentFails) throw new Error("comment refused");
+                    return undefined as never;
+                },
+            },
+        };
+    }
+
+    it("moves the linked issue to Done", async () => {
+        const f = fakes();
+        const r = await runMergeFollowUps(f, { repo, prId, linkedKey: key });
+        assert.deepEqual(f.calls, [`transition TAI-5 ${Status.Done}`]);
+        assert.equal(r.closedIssueKey, key);
+        assert.deepEqual(r.failures, []);
+    });
+
+    it("posts the override comment too, and does nothing when there is no issue and no comment", async () => {
+        const f = fakes();
+        await runMergeFollowUps(f, { repo, prId, linkedKey: key, overrideComment: "forced" });
+        assert.deepEqual(f.calls, [`transition TAI-5 ${Status.Done}`, "comment"]);
+        const none = fakes();
+        const r = await runMergeFollowUps(none, { repo, prId, linkedKey: null });
+        assert.deepEqual(none.calls, []);
+        assert.equal(r.closedIssueKey, undefined);
+    });
+
+    it("still moves the issue to Done when the override comment fails, and reports the failure", async () => {
+        const f = fakes({ commentFails: true });
+        const r = await runMergeFollowUps(f, { repo, prId, linkedKey: key, overrideComment: "forced" });
+        assert.equal(r.closedIssueKey, key);
+        assert.equal(r.failures.length, 1);
+        assert.match(r.failures[0] ?? "", /override comment.*comment refused/);
+    });
+
+    it("reports a failed Done move without throwing, and still posts the comment", async () => {
+        const f = fakes({ transitionFails: true });
+        const r = await runMergeFollowUps(f, { repo, prId, linkedKey: key, overrideComment: "forced" });
+        assert.equal(r.closedIssueKey, undefined);
+        assert.deepEqual(f.calls, [`transition TAI-5 ${Status.Done}`, "comment"]);
+        assert.match(r.failures[0] ?? "", /moving TAI-5 to Done: transition refused/);
+    });
+});
+
+describe("renderMergeFollowUp (TAI-861)", () => {
+    it("says the issue went to Done, and whether the PR had already merged", () => {
+        const done = { closedIssueKey: toIssueKey("TAI-5"), failures: [] };
+        assert.match(renderMergeFollowUp(done, false).join("\n"), /TAI-5 transitioned to Done \(its PR just merged\)/);
+        assert.match(renderMergeFollowUp(done, true).join("\n"), /its PR was already merged/);
+    });
+
+    it("says plainly that the PR merged and the follow-up failed, with no retry suggestion", () => {
+        const text = renderMergeFollowUp({ failures: ["moving TAI-5 to Done: boom"] }, false).join("\n");
+        assert.match(text, /The PR merged; the follow-up step failed: moving TAI-5 to Done: boom/);
+        assert.doesNotMatch(text, /retry|run .* again|re-run/i);
+    });
+
+    it("says the PR is already merged, not that this run merged it, when it was merged before the run", () => {
+        const text = renderMergeFollowUp({ failures: ["boom"] }, true).join("\n");
+        assert.match(text, /The PR is already merged; the follow-up step failed: boom/);
+    });
+});
+
+describe("closeAlreadyMergedPullRequest (TAI-861)", () => {
+    const prUrl = "https://bitbucket.org/dmayhak/tai-framework/pull-requests/106";
+    const pr = prFixture({ id: toPullRequestId("106"), repo: toRepoId("w/r"), url: prUrl, state: "merged" });
+
+    function tracker(issues: readonly Issue[]) {
+        const transitions: string[] = [];
+        const base = new FakeSearchLinksWorkTracker(issues, new Map(issues.map((i) => [i.key, [{ url: prUrl, title: "PR" }]])));
+        return {
+            transitions,
+            workTracker: {
+                search: base.search.bind(base),
+                getRemoteLinks: base.getRemoteLinks.bind(base),
+                async transition(k: IssueKey, status: Status) {
+                    transitions.push(`${k} ${status}`);
+                    return undefined as never;
+                },
+            },
+            gitHost: { async addPullRequestComment() { return undefined as never; } },
+        };
+    }
+
+    it("says the PR is already merged and moves its In Progress Dev subtask to Done", async () => {
+        const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.InProgress });
+        const t = tracker([dev]);
+        const { lines, failed } = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
+        assert.deepEqual(t.transitions, [`HSA-363 ${Status.Done}`]);
+        assert.equal(lines[0], "# PR 106 is already merged");
+        assert.match(lines.join("\n"), /HSA-363 transitioned to Done \(its PR was already merged\)/);
+        assert.equal(failed, false);
+    });
+
+    it("changes nothing when the subtask is already Done", async () => {
+        const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.Done });
+        const t = tracker([dev]);
+        const { lines, failed } = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
+        assert.deepEqual(t.transitions, []);
+        assert.deepEqual(lines, ["# PR 106 is already merged"]);
+        assert.equal(failed, false);
+    });
+
+    it("reports a failure to find the linked ticket, and a failed Done move, instead of throwing", async () => {
+        const broken = { ...tracker([]), workTracker: { ...tracker([]).workTracker, async search(): Promise<never> { throw new Error("tracker down"); } } };
+        const lookup = await closeAlreadyMergedPullRequest({ ...broken, projectKey: "HSA" }, pr);
+        assert.equal(lookup.failed, true);
+        assert.match(lookup.lines.join("\n"), /The PR is already merged; the follow-up step failed: finding the ticket linked to the PR: tracker down/);
+
+        const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.InProgress });
+        const t = tracker([dev]);
+        const refusing = { ...t, workTracker: { ...t.workTracker, async transition(): Promise<never> { throw new Error("refused"); } } };
+        const move = await closeAlreadyMergedPullRequest({ ...refusing, projectKey: "HSA" }, pr);
+        assert.equal(move.failed, true);
+        assert.match(move.lines.join("\n"), /moving HSA-363 to Done: refused/);
     });
 });

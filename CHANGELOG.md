@@ -2,6 +2,16 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 198 (2026-12-15)
+
+**TAI-861 (Dev TAI-862): `git-pr merge` no longer crashes after a successful Bitbucket merge.** Seen in HSA (PR 106): the PR merged, then the command printed only "Cannot read properties of undefined (reading 'branch')" and the `Dev` subtask stayed In Progress.
+
+* The Bitbucket mapper takes a missing source or destination branch (a merged PR whose source branch was closed on merge) as an empty name instead of throwing. The GitHub mapper reads `head.ref`, which is always present, so it needed no change.
+* `runMergeFollowUps` runs the steps after a completed merge one by one (the Done move first, then the override comment); a failed step is printed as "The PR merged; the follow-up step failed: <reason>", with no retry suggested, and the command exits 1 so a script can see it (PR 92 review).
+* `git-pr merge` on an already merged PR says so and still moves its `Dev` subtask to Done when it is In Progress; a failure there (including finding the linked ticket) is reported the same way, worded "The PR is already merged". A branchless PR prints "(branch closed)" instead of a blank.
+* `closeAlreadyMergedPullRequest` holds the already-merged path so it is tested without the CLI; `PullRequestRef` says an empty branch name comes from a closed PR's reply, never an open one (PR 92 review).
+* Tests: a merged-PR reply with no branches, the follow-up steps and their wording, and the already-merged path.
+
 ## rev 197 (2026-12-08)
 
 **TAI-853 (Dev TAI-854): `git-pr check` runs in a clean checkout of the PR's head.** The first live Bob run (TAI-677, PR 90) passed the check locally and failed in CI: the clone's untracked `.env` and `.tai` were loaded by a test's child process.

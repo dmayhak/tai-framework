@@ -97,6 +97,10 @@ import {
     ciVerdict,
     isMergeConflict,
     findLinkedIssueForPR,
+    runMergeFollowUps,
+    closeAlreadyMergedPullRequest,
+    renderMergeFollowUp,
+    type MergeFollowUpResult,
     resolveStoryKeyForPr,
     validateBranchName,
     validatePrTitle,
@@ -850,7 +854,8 @@ function renderPullRequestRef(pr: PullRequestRef, personaId: string, linkedIssue
         `# PR ${pr.id} (as ${personaId})`,
         "",
         `**${pr.title}**`,
-        `${pr.sourceBranch} → ${pr.destinationBranch} · ${pr.state}`,
+        // An empty branch name is a merged PR whose host reply had none (TAI-861).
+        `${pr.sourceBranch || "(branch closed)"} → ${pr.destinationBranch || "(not given)"} · ${pr.state}`,
         pr.url,
     ];
     if (linkedIssueKey) {
@@ -885,20 +890,14 @@ export function hostApprovalRefusalNote(reason: string): string | undefined {
     return `The host's required-review rule refused this, not TAI's merge gate, so force=true cannot help. Push any fix, get a re-review on the current commit, then run the merge again (${HOST_RULE}).`;
 }
 
+// The "transitioned to Done" line and any failed follow-up step come from `renderMergeFollowUp` (TAI-861).
 function renderGitMutationResult(
     result: GitMutationResult,
     personaId: string,
-    closedIssueKey?: string,
     rebaseCommentPostedOn?: string
 ): string {
     if (result.ok) {
         const lines = [renderPullRequestRef(result.pullRequest, personaId)];
-        // rev 52 (TAI-159 ADR §4; generalized TAI-293): a Dev subtask, OR a governance-
-        // content Story/Bug/Spike/Epic ticket, stays In Progress until its PR merges —
-        // this is the self-closing trigger, a second write in the same command (same
-        // shape `git-pr create`'s PR+link already has). `undefined` (no line at all) when
-        // no linked issue was found (best-effort — see `findLinkedIssueForPR`).
-        if (closedIssueKey) lines.push("", `${closedIssueKey} transitioned to Done (its PR just merged).`);
         if (result.note) lines.push("", `Note: ${result.note}`);
         return lines.join("\n");
     }
@@ -2467,6 +2466,16 @@ async function main(): Promise<void> {
             // session's real merges (PR #16, #17) went through with zero CI check.
             const pr = await gitHost.getPullRequest(repo, prId);
             if (!pr) throw new Error(`PR ${prId} not found on ${repo}.`);
+
+            // TAI-861: a PR that is already merged is not merged again; the run only makes sure its ticket is Done.
+            if (pr.state === "merged") {
+                const { lines: [heading, ...rest], failed } = await closeAlreadyMergedPullRequest({ workTracker: config.backend.workTracker, gitHost, projectKey: config.projectKey }, pr);
+                console.log([heading, "", renderPullRequestRef(pr, personaId), ...rest].join("\n"));
+                // A step after the merge failed: the message above says which, and the exit code lets a script see it.
+                if (failed) process.exitCode = 1;
+                return;
+            }
+
             const statuses = await gitHost.getCommitStatuses(repo, pr.sourceCommit);
             // TAI-714: CI must exist and be finished and successful, unless `require-ci` is off for this project; a failed one blocks either way.
             const ci = ciVerdict(statuses, await readRequireCi(config.backend.docStore, config.spaceKey, config.currentHuman?.email ?? null), pr.sourceCommit);
@@ -2496,10 +2505,6 @@ async function main(): Promise<void> {
 
             // TAI-585: the merge only goes through on the commit the gate was checked against.
             const result = await gitHost.mergePullRequest(repo, prId, strategy, { expectedHead: pr.sourceCommit });
-            if (result.ok && blockers.length > 0) {
-                // Past the gate on purpose: say so on the PR, stamped, after the merge went through.
-                await gitHost.addPullRequestComment(repo, prId, stampComment(mergeOverrideComment(blockers), actingPersonaOf(config)));
-            }
 
             // rev 52 (TAI-159 ADR §4; generalized TAI-293): self-closing Done trigger — a
             // second write in this same command, same shape `git-pr create`'s PR+link
@@ -2509,13 +2514,16 @@ async function main(): Promise<void> {
             // Spike/Epic issue's own remote link actually points at this PR. Best-effort: a merge
             // that can't be correlated to any tracked issue still succeeds, only the side
             // effect is skipped.
-            let closedIssueKey: string | undefined;
+            // TAI-861: once the host reports the merge done, nothing after it may turn the command into a bare
+            // error; a failed step is reported as "the PR merged; the follow-up step failed".
+            let followUp: MergeFollowUpResult = { failures: [] };
             let rebaseCommentPostedOn: string | undefined;
             if (result.ok) {
-                if (linkedKey) {
-                    await config.backend.workTracker.transition(linkedKey, Status.Done);
-                    closedIssueKey = linkedKey;
-                }
+                // Past the gate on purpose: say so on the PR, stamped, after the merge went through.
+                followUp = await runMergeFollowUps(
+                    { workTracker: config.backend.workTracker, gitHost },
+                    { repo, prId, linkedKey, ...(blockers.length > 0 ? { overrideComment: stampComment(mergeOverrideComment(blockers), actingPersonaOf(config)) } : {}) }
+                );
             } else if (isMergeConflict(result.reason)) {
                 // TAI-217/219: Bitbucket doesn't invalidate an existing approval when new
                 // commits land (no "reset approvals on change" on the free tier) — so a
@@ -2533,7 +2541,9 @@ async function main(): Promise<void> {
                 result.ok && !verdict.ok
                     ? `\n\nMerged past the merge gate with force=true; an override comment on the PR records why it was not met:\n${verdict.blockers.map((b) => `- ${b}`).join("\n")}`
                     : "";
-            console.log(renderGitMutationResult(result, personaId, closedIssueKey, rebaseCommentPostedOn) + overrideNote);
+            console.log([renderGitMutationResult(result, personaId, rebaseCommentPostedOn), ...renderMergeFollowUp(followUp, false)].join("\n") + overrideNote);
+            // The merge went through but a step after it failed: the message says which, and the exit code lets a script see it.
+            if (followUp.failures.length > 0) process.exitCode = 1;
             return;
         }
 

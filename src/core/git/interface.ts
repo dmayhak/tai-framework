@@ -76,6 +76,7 @@ export interface PullRequestRef {
     readonly title: string;
     readonly description?: string;
     readonly state: PullRequestState;
+    /** Empty when the host reply has no branch: seen on a merged PR whose source branch was closed on merge (Bitbucket, TAI-861), and possible on any closed PR. Everything that acts on a branch (check, review, fix and conflict runs) works on an open PR, which always has one. */
     readonly sourceBranch: string;
     readonly destinationBranch: string;
     readonly author: HumanRef;
