@@ -1078,9 +1078,9 @@ decision.**
 - **`Dev` → Done has two triggers:** `git-pr merge` moves the linked `Dev` subtask to Done in the same call
   that performs the merge; a refresh-based fallback catches a PR merged out of band. Once the host reports the merge done,
   nothing after it turns the command into a bare error: each follow-up step (the Done move, then the override comment) runs on
-  its own, and one that fails is reported as "The PR merged; the follow-up step failed: <reason>" with no retry suggested. A
-  `git-pr merge` on a PR that is already merged says so, merges nothing, and still moves its `Dev` subtask to Done if it is
-  In Progress (TAI-861). A merged PR's reply can lack its branches (the source branch was closed on merge); the Bitbucket
+  its own, and one that fails is reported as "The PR merged; the follow-up step failed: <reason>" with no retry suggested, and the
+  command exits 1 so a script can see it. A `git-pr merge` on a PR that is already merged says so, merges nothing, and still
+  moves its `Dev` subtask to Done if it is In Progress (TAI-861), with the same report and exit code if that fails. A merged PR's reply can lack its branches (the source branch was closed on merge); the Bitbucket
   mapper then gives empty branch names instead of throwing.
 - **A human acting directly on the git host is detected and reflected, never fought** (approve, request
   changes, merge) — picked up at the next refresh, the same stance as §4's rule for edits to an approved page: shown, not fought.

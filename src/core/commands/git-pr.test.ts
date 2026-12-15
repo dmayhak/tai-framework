@@ -577,6 +577,11 @@ describe("renderMergeFollowUp (TAI-861)", () => {
         assert.match(text, /The PR merged; the follow-up step failed: moving TAI-5 to Done: boom/);
         assert.doesNotMatch(text, /retry|run .* again|re-run/i);
     });
+
+    it("says the PR is already merged, not that this run merged it, when it was merged before the run", () => {
+        const text = renderMergeFollowUp({ failures: ["boom"] }, true).join("\n");
+        assert.match(text, /The PR is already merged; the follow-up step failed: boom/);
+    });
 });
 
 describe("closeAlreadyMergedPullRequest (TAI-861)", () => {
@@ -603,17 +608,33 @@ describe("closeAlreadyMergedPullRequest (TAI-861)", () => {
     it("says the PR is already merged and moves its In Progress Dev subtask to Done", async () => {
         const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.InProgress });
         const t = tracker([dev]);
-        const lines = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
+        const { lines, failed } = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
         assert.deepEqual(t.transitions, [`HSA-363 ${Status.Done}`]);
         assert.equal(lines[0], "# PR 106 is already merged");
         assert.match(lines.join("\n"), /HSA-363 transitioned to Done \(its PR was already merged\)/);
+        assert.equal(failed, false);
     });
 
     it("changes nothing when the subtask is already Done", async () => {
         const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.Done });
         const t = tracker([dev]);
-        const lines = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
+        const { lines, failed } = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
         assert.deepEqual(t.transitions, []);
         assert.deepEqual(lines, ["# PR 106 is already merged"]);
+        assert.equal(failed, false);
+    });
+
+    it("reports a failure to find the linked ticket, and a failed Done move, instead of throwing", async () => {
+        const broken = { ...tracker([]), workTracker: { ...tracker([]).workTracker, async search(): Promise<never> { throw new Error("tracker down"); } } };
+        const lookup = await closeAlreadyMergedPullRequest({ ...broken, projectKey: "HSA" }, pr);
+        assert.equal(lookup.failed, true);
+        assert.match(lookup.lines.join("\n"), /The PR is already merged; the follow-up step failed: finding the ticket linked to the PR: tracker down/);
+
+        const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.InProgress });
+        const t = tracker([dev]);
+        const refusing = { ...t, workTracker: { ...t.workTracker, async transition(): Promise<never> { throw new Error("refused"); } } };
+        const move = await closeAlreadyMergedPullRequest({ ...refusing, projectKey: "HSA" }, pr);
+        assert.equal(move.failed, true);
+        assert.match(move.lines.join("\n"), /moving HSA-363 to Done: refused/);
     });
 });

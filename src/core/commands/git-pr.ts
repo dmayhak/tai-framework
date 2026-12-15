@@ -209,7 +209,7 @@ export async function runMergeFollowUps(
 
 /**
  * `git-pr merge` on a PR the host already shows as merged (TAI-861): nothing is merged again and no gate or CI check
- * runs; the linked issue is moved to Done if it is still In Progress. Returns what to print after the PR itself.
+ * runs; the linked issue is moved to Done if it is still In Progress. Returns what to print after the PR itself, and whether a follow-up step failed.
  */
 export async function closeAlreadyMergedPullRequest(
     deps: {
@@ -218,10 +218,15 @@ export async function closeAlreadyMergedPullRequest(
         readonly projectKey: string;
     },
     pr: Pick<PullRequestRef, "id" | "repo" | "url">
-): Promise<readonly string[]> {
-    const linkedKey = await findLinkedIssueForPR(deps.workTracker, deps.projectKey, pr.url);
-    const followUp = await runMergeFollowUps(deps, { repo: pr.repo, prId: pr.id, linkedKey });
-    return [`# PR ${pr.id} is already merged`, ...renderMergeFollowUp(followUp, true)];
+): Promise<{ readonly lines: readonly string[]; readonly failed: boolean }> {
+    let followUp: MergeFollowUpResult;
+    try {
+        const linkedKey = await findLinkedIssueForPR(deps.workTracker, deps.projectKey, pr.url);
+        followUp = await runMergeFollowUps(deps, { repo: pr.repo, prId: pr.id, linkedKey });
+    } catch (err) {
+        followUp = { failures: [`finding the ticket linked to the PR: ${err instanceof Error ? err.message : String(err)}`] };
+    }
+    return { lines: [`# PR ${pr.id} is already merged`, ...renderMergeFollowUp(followUp, true)], failed: followUp.failures.length > 0 };
 }
 
 /** The lines `git-pr merge` prints after the PR itself: the Done move, and a plain account of any step that failed. */
@@ -231,7 +236,7 @@ export function renderMergeFollowUp(result: MergeFollowUpResult, alreadyMerged: 
         lines.push("", `${result.closedIssueKey} transitioned to Done (its PR ${alreadyMerged ? "was already merged" : "just merged"}).`);
     }
     for (const failure of result.failures) {
-        lines.push("", `The PR merged; the follow-up step failed: ${failure}`);
+        lines.push("", `${alreadyMerged ? "The PR is already merged" : "The PR merged"}; the follow-up step failed: ${failure}`);
     }
     return lines;
 }

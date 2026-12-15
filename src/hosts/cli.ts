@@ -854,7 +854,8 @@ function renderPullRequestRef(pr: PullRequestRef, personaId: string, linkedIssue
         `# PR ${pr.id} (as ${personaId})`,
         "",
         `**${pr.title}**`,
-        `${pr.sourceBranch} → ${pr.destinationBranch} · ${pr.state}`,
+        // An empty branch name is a merged PR whose host reply had none (TAI-861).
+        `${pr.sourceBranch || "(branch closed)"} → ${pr.destinationBranch || "(not given)"} · ${pr.state}`,
         pr.url,
     ];
     if (linkedIssueKey) {
@@ -2474,8 +2475,10 @@ async function main(): Promise<void> {
 
             // TAI-861: a PR that is already merged is not merged again; the run only makes sure its ticket is Done.
             if (pr.state === "merged") {
-                const [heading, ...rest] = await closeAlreadyMergedPullRequest({ workTracker: config.backend.workTracker, gitHost, projectKey: config.projectKey }, pr);
+                const { lines: [heading, ...rest], failed } = await closeAlreadyMergedPullRequest({ workTracker: config.backend.workTracker, gitHost, projectKey: config.projectKey }, pr);
                 console.log([heading, "", renderPullRequestRef(pr, personaId), ...rest].join("\n"));
+                // A step after the merge failed: the message above says which, and the exit code lets a script see it.
+                if (failed) process.exitCode = 1;
                 return;
             }
 
@@ -2545,6 +2548,8 @@ async function main(): Promise<void> {
                     ? `\n\nMerged past the merge gate with force=true; an override comment on the PR records why it was not met:\n${verdict.blockers.map((b) => `- ${b}`).join("\n")}`
                     : "";
             console.log([renderGitMutationResult(result, personaId, undefined, rebaseCommentPostedOn), ...renderMergeFollowUp(followUp, false)].join("\n") + overrideNote);
+            // The merge went through but a step after it failed: the message says which, and the exit code lets a script see it.
+            if (followUp.failures.length > 0) process.exitCode = 1;
             return;
         }
 
