@@ -169,6 +169,56 @@ export async function findLinkedIssueForPR(
     return null;
 }
 
+// ---------- What follows a merge that already went through (TAI-861) ----------
+
+/** What the steps after a completed merge did: the issue moved to Done, and any step that failed. */
+export interface MergeFollowUpResult {
+    readonly closedIssueKey?: IssueKey;
+    readonly failures: readonly string[];
+}
+
+/**
+ * The steps that follow a merge the host has already completed: move the linked issue to Done, and post the
+ * override comment when the merge went past the gate. The merge cannot be undone, so no step here may keep
+ * another from running or turn the whole command into a bare error: each is tried, and a failure is reported.
+ * The Done transition goes first, since it is the one a person has to repair by hand when it is lost.
+ */
+export async function runMergeFollowUps(
+    deps: { readonly workTracker: Pick<WorkTracker, "transition">; readonly gitHost: Pick<GitHost, "addPullRequestComment"> },
+    input: { readonly repo: RepoId; readonly prId: PullRequestId; readonly linkedKey: IssueKey | null; readonly overrideComment?: string }
+): Promise<MergeFollowUpResult> {
+    const failures: string[] = [];
+    let closedIssueKey: IssueKey | undefined;
+    if (input.linkedKey) {
+        try {
+            await deps.workTracker.transition(input.linkedKey, Status.Done);
+            closedIssueKey = input.linkedKey;
+        } catch (err) {
+            failures.push(`moving ${input.linkedKey} to Done: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+    if (input.overrideComment !== undefined) {
+        try {
+            await deps.gitHost.addPullRequestComment(input.repo, input.prId, input.overrideComment);
+        } catch (err) {
+            failures.push(`posting the override comment on the PR: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+    return { ...(closedIssueKey ? { closedIssueKey } : {}), failures };
+}
+
+/** The lines `git-pr merge` prints after the PR itself: the Done move, and a plain account of any step that failed. */
+export function renderMergeFollowUp(result: MergeFollowUpResult, alreadyMerged: boolean): string[] {
+    const lines: string[] = [];
+    if (result.closedIssueKey) {
+        lines.push("", `${result.closedIssueKey} transitioned to Done (its PR ${alreadyMerged ? "was already merged" : "just merged"}).`);
+    }
+    for (const failure of result.failures) {
+        lines.push("", `The PR merged; the follow-up step failed: ${failure}`);
+    }
+    return lines;
+}
+
 // ---------- Branch naming (TAI-107/TAI-108) ----------
 
 /**

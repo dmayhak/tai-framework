@@ -30,6 +30,8 @@ import {
     ciVerdict,
     isMergeConflict,
     findLinkedIssueForPR,
+    runMergeFollowUps,
+    renderMergeFollowUp,
     resolveStoryKeyForPr,
     validateBranchName,
     validatePrTitle,
@@ -498,5 +500,80 @@ describe("validatePrTitle", () => {
         // testing for a false positive, just documenting that only the required prefix is
         // enforced, not the rest of the title's content.
         assert.doesNotThrow(() => validatePrTitle("TAI-112 - TAI-113 - some description", story, null));
+    });
+});
+
+describe("runMergeFollowUps (TAI-861)", () => {
+    const repo = toRepoId("w/r");
+    const prId = toPullRequestId("9");
+    const key = toIssueKey("TAI-5");
+
+    function fakes(opts: { transitionFails?: boolean; commentFails?: boolean } = {}) {
+        const calls: string[] = [];
+        return {
+            calls,
+            workTracker: {
+                async transition(k: IssueKey, status: Status) {
+                    calls.push(`transition ${k} ${status}`);
+                    if (opts.transitionFails) throw new Error("transition refused");
+                    return undefined as never;
+                },
+            },
+            gitHost: {
+                async addPullRequestComment() {
+                    calls.push("comment");
+                    if (opts.commentFails) throw new Error("comment refused");
+                    return undefined as never;
+                },
+            },
+        };
+    }
+
+    it("moves the linked issue to Done", async () => {
+        const f = fakes();
+        const r = await runMergeFollowUps(f, { repo, prId, linkedKey: key });
+        assert.deepEqual(f.calls, [`transition TAI-5 ${Status.Done}`]);
+        assert.equal(r.closedIssueKey, key);
+        assert.deepEqual(r.failures, []);
+    });
+
+    it("posts the override comment too, and does nothing when there is no issue and no comment", async () => {
+        const f = fakes();
+        await runMergeFollowUps(f, { repo, prId, linkedKey: key, overrideComment: "forced" });
+        assert.deepEqual(f.calls, [`transition TAI-5 ${Status.Done}`, "comment"]);
+        const none = fakes();
+        const r = await runMergeFollowUps(none, { repo, prId, linkedKey: null });
+        assert.deepEqual(none.calls, []);
+        assert.equal(r.closedIssueKey, undefined);
+    });
+
+    it("still moves the issue to Done when the override comment fails, and reports the failure", async () => {
+        const f = fakes({ commentFails: true });
+        const r = await runMergeFollowUps(f, { repo, prId, linkedKey: key, overrideComment: "forced" });
+        assert.equal(r.closedIssueKey, key);
+        assert.equal(r.failures.length, 1);
+        assert.match(r.failures[0] ?? "", /override comment.*comment refused/);
+    });
+
+    it("reports a failed Done move without throwing, and still posts the comment", async () => {
+        const f = fakes({ transitionFails: true });
+        const r = await runMergeFollowUps(f, { repo, prId, linkedKey: key, overrideComment: "forced" });
+        assert.equal(r.closedIssueKey, undefined);
+        assert.deepEqual(f.calls, [`transition TAI-5 ${Status.Done}`, "comment"]);
+        assert.match(r.failures[0] ?? "", /moving TAI-5 to Done: transition refused/);
+    });
+});
+
+describe("renderMergeFollowUp (TAI-861)", () => {
+    it("says the issue went to Done, and whether the PR had already merged", () => {
+        const done = { closedIssueKey: toIssueKey("TAI-5"), failures: [] };
+        assert.match(renderMergeFollowUp(done, false).join("\n"), /TAI-5 transitioned to Done \(its PR just merged\)/);
+        assert.match(renderMergeFollowUp(done, true).join("\n"), /its PR was already merged/);
+    });
+
+    it("says plainly that the PR merged and the follow-up failed, with no retry suggestion", () => {
+        const text = renderMergeFollowUp({ failures: ["moving TAI-5 to Done: boom"] }, false).join("\n");
+        assert.match(text, /The PR merged; the follow-up step failed: moving TAI-5 to Done: boom/);
+        assert.doesNotMatch(text, /retry|run .* again|re-run/i);
     });
 });

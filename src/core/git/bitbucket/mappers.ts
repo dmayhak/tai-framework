@@ -49,8 +49,9 @@ export interface BitbucketPullRequestJson {
     readonly title: string;
     readonly description?: string;
     readonly state: "OPEN" | "MERGED" | "DECLINED" | "SUPERSEDED";
-    readonly source: { readonly branch: { readonly name: string }; readonly commit: { readonly hash: string } };
-    readonly destination: { readonly branch: { readonly name: string } };
+    // TAI-861: a merged PR's reply can come back without a branch (the source branch was closed on merge), so both are optional.
+    readonly source: { readonly branch?: { readonly name: string } | null; readonly commit: { readonly hash: string } };
+    readonly destination: { readonly branch?: { readonly name: string } | null };
     readonly author: BitbucketUserJson;
     // REGRESSION this fixes (found live, TAIT integration suite, 2026-07-15): Bitbucket's
     // list-pullrequests endpoint (GET .../pullrequests) returns a lighter PR representation
@@ -141,8 +142,9 @@ export function toPullRequestRef(pr: BitbucketPullRequestJson, repo: RepoId): Pu
         title: pr.title,
         ...(pr.description !== undefined ? { description: pr.description } : {}),
         state: PR_STATE[pr.state],
-        sourceBranch: pr.source.branch.name,
-        destinationBranch: pr.destination.branch.name,
+        // TAI-861: empty when the host reply has no branch (a merged PR whose source branch was closed on merge).
+        sourceBranch: pr.source.branch?.name ?? "",
+        destinationBranch: pr.destination.branch?.name ?? "",
         author: toHumanRef(pr.author),
         // REGRESSION this fixes (found live, TAI-38's own end-to-end demo, 2026-07-15):
         // filtering strictly to role === "REVIEWER" silently dropped a real approval. A

@@ -103,6 +103,21 @@ describe("toPullRequestRef", () => {
         links: { html: { href: "https://bitbucket.org/dmayhak/tai-framework/pull-requests/7" } },
     };
 
+    it("maps a merged PR whose reply has no source or destination branch, without throwing (TAI-861)", () => {
+        // Bitbucket drops the branch from the reply when the source branch was closed on merge.
+        const merged = {
+            ...BASE_PR,
+            state: "MERGED" as const,
+            source: { branch: null, commit: { hash: "abc123def456" } },
+            destination: {},
+        };
+        const ref = toPullRequestRef(merged, toRepoId("dmayhak/tai-framework"));
+        assert.equal(ref.state, "merged");
+        assert.equal(ref.sourceBranch, "");
+        assert.equal(ref.destinationBranch, "");
+        assert.equal(ref.sourceCommit, "abc123def456");
+    });
+
     it("maps state, branches, commit, and reviewers (requested REVIEWERs + any participant with a real decision)", () => {
         const ref = toPullRequestRef(BASE_PR, toRepoId("dmayhak/tai-framework"));
         assert.equal(ref.id, "7");

@@ -97,6 +97,9 @@ import {
     ciVerdict,
     isMergeConflict,
     findLinkedIssueForPR,
+    runMergeFollowUps,
+    renderMergeFollowUp,
+    type MergeFollowUpResult,
     resolveStoryKeyForPr,
     validateBranchName,
     validatePrTitle,
@@ -2467,6 +2470,15 @@ async function main(): Promise<void> {
             // session's real merges (PR #16, #17) went through with zero CI check.
             const pr = await gitHost.getPullRequest(repo, prId);
             if (!pr) throw new Error(`PR ${prId} not found on ${repo}.`);
+
+            // TAI-861: a PR that is already merged is not merged again; the run only makes sure its ticket is Done.
+            if (pr.state === "merged") {
+                const mergedKey = await findLinkedIssueForPR(config.backend.workTracker, config.projectKey, pr.url);
+                const followUp = await runMergeFollowUps({ workTracker: config.backend.workTracker, gitHost }, { repo, prId, linkedKey: mergedKey });
+                console.log([`# PR ${prId} is already merged`, "", renderPullRequestRef(pr, personaId), ...renderMergeFollowUp(followUp, true)].join("\n"));
+                return;
+            }
+
             const statuses = await gitHost.getCommitStatuses(repo, pr.sourceCommit);
             // TAI-714: CI must exist and be finished and successful, unless `require-ci` is off for this project; a failed one blocks either way.
             const ci = ciVerdict(statuses, await readRequireCi(config.backend.docStore, config.spaceKey, config.currentHuman?.email ?? null), pr.sourceCommit);
@@ -2496,10 +2508,6 @@ async function main(): Promise<void> {
 
             // TAI-585: the merge only goes through on the commit the gate was checked against.
             const result = await gitHost.mergePullRequest(repo, prId, strategy, { expectedHead: pr.sourceCommit });
-            if (result.ok && blockers.length > 0) {
-                // Past the gate on purpose: say so on the PR, stamped, after the merge went through.
-                await gitHost.addPullRequestComment(repo, prId, stampComment(mergeOverrideComment(blockers), actingPersonaOf(config)));
-            }
 
             // rev 52 (TAI-159 ADR §4; generalized TAI-293): self-closing Done trigger — a
             // second write in this same command, same shape `git-pr create`'s PR+link
@@ -2509,13 +2517,16 @@ async function main(): Promise<void> {
             // Spike/Epic issue's own remote link actually points at this PR. Best-effort: a merge
             // that can't be correlated to any tracked issue still succeeds, only the side
             // effect is skipped.
-            let closedIssueKey: string | undefined;
+            // TAI-861: once the host reports the merge done, nothing after it may turn the command into a bare
+            // error; a failed step is reported as "the PR merged; the follow-up step failed".
+            let followUp: MergeFollowUpResult = { failures: [] };
             let rebaseCommentPostedOn: string | undefined;
             if (result.ok) {
-                if (linkedKey) {
-                    await config.backend.workTracker.transition(linkedKey, Status.Done);
-                    closedIssueKey = linkedKey;
-                }
+                // Past the gate on purpose: say so on the PR, stamped, after the merge went through.
+                followUp = await runMergeFollowUps(
+                    { workTracker: config.backend.workTracker, gitHost },
+                    { repo, prId, linkedKey, ...(blockers.length > 0 ? { overrideComment: stampComment(mergeOverrideComment(blockers), actingPersonaOf(config)) } : {}) }
+                );
             } else if (isMergeConflict(result.reason)) {
                 // TAI-217/219: Bitbucket doesn't invalidate an existing approval when new
                 // commits land (no "reset approvals on change" on the free tier) — so a
@@ -2533,7 +2544,7 @@ async function main(): Promise<void> {
                 result.ok && !verdict.ok
                     ? `\n\nMerged past the merge gate with force=true; an override comment on the PR records why it was not met:\n${verdict.blockers.map((b) => `- ${b}`).join("\n")}`
                     : "";
-            console.log(renderGitMutationResult(result, personaId, closedIssueKey, rebaseCommentPostedOn) + overrideNote);
+            console.log([renderGitMutationResult(result, personaId, undefined, rebaseCommentPostedOn), ...renderMergeFollowUp(followUp, false)].join("\n") + overrideNote);
             return;
         }
 

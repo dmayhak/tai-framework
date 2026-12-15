@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-08 (rev 197). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-15 (rev 198). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -1076,7 +1076,12 @@ decision.**
   repo PR 12, 2026-10-08): a withdrawn approval or request-changes disappears from the feed, a request-changes
   replaces the same user's approval, and a PR author can request changes on their own PR.
 - **`Dev` → Done has two triggers:** `git-pr merge` moves the linked `Dev` subtask to Done in the same call
-  that performs the merge; a refresh-based fallback catches a PR merged out of band.
+  that performs the merge; a refresh-based fallback catches a PR merged out of band. Once the host reports the merge done,
+  nothing after it turns the command into a bare error: each follow-up step (the Done move, then the override comment) runs on
+  its own, and one that fails is reported as "The PR merged; the follow-up step failed: <reason>" with no retry suggested. A
+  `git-pr merge` on a PR that is already merged says so, merges nothing, and still moves its `Dev` subtask to Done if it is
+  In Progress (TAI-861). A merged PR's reply can lack its branches (the source branch was closed on merge); the Bitbucket
+  mapper then gives empty branch names instead of throwing.
 - **A human acting directly on the git host is detected and reflected, never fought** (approve, request
   changes, merge) — picked up at the next refresh, the same stance as §4's rule for edits to an approved page: shown, not fought.
 
