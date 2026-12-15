@@ -890,20 +890,14 @@ export function hostApprovalRefusalNote(reason: string): string | undefined {
     return `The host's required-review rule refused this, not TAI's merge gate, so force=true cannot help. Push any fix, get a re-review on the current commit, then run the merge again (${HOST_RULE}).`;
 }
 
+// The "transitioned to Done" line and any failed follow-up step come from `renderMergeFollowUp` (TAI-861).
 function renderGitMutationResult(
     result: GitMutationResult,
     personaId: string,
-    closedIssueKey?: string,
     rebaseCommentPostedOn?: string
 ): string {
     if (result.ok) {
         const lines = [renderPullRequestRef(result.pullRequest, personaId)];
-        // rev 52 (TAI-159 ADR §4; generalized TAI-293): a Dev subtask, OR a governance-
-        // content Story/Bug/Spike/Epic ticket, stays In Progress until its PR merges —
-        // this is the self-closing trigger, a second write in the same command (same
-        // shape `git-pr create`'s PR+link already has). `undefined` (no line at all) when
-        // no linked issue was found (best-effort — see `findLinkedIssueForPR`).
-        if (closedIssueKey) lines.push("", `${closedIssueKey} transitioned to Done (its PR just merged).`);
         if (result.note) lines.push("", `Note: ${result.note}`);
         return lines.join("\n");
     }
@@ -2547,7 +2541,7 @@ async function main(): Promise<void> {
                 result.ok && !verdict.ok
                     ? `\n\nMerged past the merge gate with force=true; an override comment on the PR records why it was not met:\n${verdict.blockers.map((b) => `- ${b}`).join("\n")}`
                     : "";
-            console.log([renderGitMutationResult(result, personaId, undefined, rebaseCommentPostedOn), ...renderMergeFollowUp(followUp, false)].join("\n") + overrideNote);
+            console.log([renderGitMutationResult(result, personaId, rebaseCommentPostedOn), ...renderMergeFollowUp(followUp, false)].join("\n") + overrideNote);
             // The merge went through but a step after it failed: the message says which, and the exit code lets a script see it.
             if (followUp.failures.length > 0) process.exitCode = 1;
             return;
