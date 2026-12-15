@@ -31,6 +31,7 @@ import {
     isMergeConflict,
     findLinkedIssueForPR,
     runMergeFollowUps,
+    closeAlreadyMergedPullRequest,
     renderMergeFollowUp,
     resolveStoryKeyForPr,
     validateBranchName,
@@ -575,5 +576,44 @@ describe("renderMergeFollowUp (TAI-861)", () => {
         const text = renderMergeFollowUp({ failures: ["moving TAI-5 to Done: boom"] }, false).join("\n");
         assert.match(text, /The PR merged; the follow-up step failed: moving TAI-5 to Done: boom/);
         assert.doesNotMatch(text, /retry|run .* again|re-run/i);
+    });
+});
+
+describe("closeAlreadyMergedPullRequest (TAI-861)", () => {
+    const prUrl = "https://bitbucket.org/dmayhak/tai-framework/pull-requests/106";
+    const pr = prFixture({ id: toPullRequestId("106"), repo: toRepoId("w/r"), url: prUrl, state: "merged" });
+
+    function tracker(issues: readonly Issue[]) {
+        const transitions: string[] = [];
+        const base = new FakeSearchLinksWorkTracker(issues, new Map(issues.map((i) => [i.key, [{ url: prUrl, title: "PR" }]])));
+        return {
+            transitions,
+            workTracker: {
+                search: base.search.bind(base),
+                getRemoteLinks: base.getRemoteLinks.bind(base),
+                async transition(k: IssueKey, status: Status) {
+                    transitions.push(`${k} ${status}`);
+                    return undefined as never;
+                },
+            },
+            gitHost: { async addPullRequestComment() { return undefined as never; } },
+        };
+    }
+
+    it("says the PR is already merged and moves its In Progress Dev subtask to Done", async () => {
+        const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.InProgress });
+        const t = tracker([dev]);
+        const lines = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
+        assert.deepEqual(t.transitions, [`HSA-363 ${Status.Done}`]);
+        assert.equal(lines[0], "# PR 106 is already merged");
+        assert.match(lines.join("\n"), /HSA-363 transitioned to Done \(its PR was already merged\)/);
+    });
+
+    it("changes nothing when the subtask is already Done", async () => {
+        const dev = issueFixture({ key: toIssueKey("HSA-363"), issueType: SubtaskType.Dev, status: Status.Done });
+        const t = tracker([dev]);
+        const lines = await closeAlreadyMergedPullRequest({ ...t, projectKey: "HSA" }, pr);
+        assert.deepEqual(t.transitions, []);
+        assert.deepEqual(lines, ["# PR 106 is already merged"]);
     });
 });

@@ -98,6 +98,7 @@ import {
     isMergeConflict,
     findLinkedIssueForPR,
     runMergeFollowUps,
+    closeAlreadyMergedPullRequest,
     renderMergeFollowUp,
     type MergeFollowUpResult,
     resolveStoryKeyForPr,
@@ -2473,9 +2474,8 @@ async function main(): Promise<void> {
 
             // TAI-861: a PR that is already merged is not merged again; the run only makes sure its ticket is Done.
             if (pr.state === "merged") {
-                const mergedKey = await findLinkedIssueForPR(config.backend.workTracker, config.projectKey, pr.url);
-                const followUp = await runMergeFollowUps({ workTracker: config.backend.workTracker, gitHost }, { repo, prId, linkedKey: mergedKey });
-                console.log([`# PR ${prId} is already merged`, "", renderPullRequestRef(pr, personaId), ...renderMergeFollowUp(followUp, true)].join("\n"));
+                const [heading, ...rest] = await closeAlreadyMergedPullRequest({ workTracker: config.backend.workTracker, gitHost, projectKey: config.projectKey }, pr);
+                console.log([heading, "", renderPullRequestRef(pr, personaId), ...rest].join("\n"));
                 return;
             }
 

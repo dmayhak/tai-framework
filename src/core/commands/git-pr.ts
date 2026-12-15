@@ -18,7 +18,7 @@
  */
 
 import { CHECK_STATUS_KEY } from "../git/local-check.js";
-import type { CommitStatus, MergeStrategy, PullRequestId, RepoId } from "../git/interface.js";
+import type { CommitStatus, MergeStrategy, PullRequestId, PullRequestRef, RepoId } from "../git/interface.js";
 import type { GitHost } from "../git/interface.js";
 import { toPullRequestId } from "../git/interface.js";
 import { isSubtaskIssueType, Status, StoryType, SubtaskType } from "../schema/story-schema.js";
@@ -205,6 +205,23 @@ export async function runMergeFollowUps(
         }
     }
     return { ...(closedIssueKey ? { closedIssueKey } : {}), failures };
+}
+
+/**
+ * `git-pr merge` on a PR the host already shows as merged (TAI-861): nothing is merged again and no gate or CI check
+ * runs; the linked issue is moved to Done if it is still In Progress. Returns what to print after the PR itself.
+ */
+export async function closeAlreadyMergedPullRequest(
+    deps: {
+        readonly workTracker: Pick<WorkTracker, "search" | "getRemoteLinks" | "transition">;
+        readonly gitHost: Pick<GitHost, "addPullRequestComment">;
+        readonly projectKey: string;
+    },
+    pr: Pick<PullRequestRef, "id" | "repo" | "url">
+): Promise<readonly string[]> {
+    const linkedKey = await findLinkedIssueForPR(deps.workTracker, deps.projectKey, pr.url);
+    const followUp = await runMergeFollowUps(deps, { repo: pr.repo, prId: pr.id, linkedKey });
+    return [`# PR ${pr.id} is already merged`, ...renderMergeFollowUp(followUp, true)];
 }
 
 /** The lines `git-pr merge` prints after the PR itself: the Done move, and a plain account of any step that failed. */

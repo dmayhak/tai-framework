@@ -9,7 +9,8 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 * The Bitbucket mapper takes a missing source or destination branch (a merged PR whose source branch was closed on merge) as an empty name instead of throwing. The GitHub mapper reads `head.ref`, which is always present, so it needed no change.
 * `runMergeFollowUps` runs the steps after a completed merge one by one (the Done move first, then the override comment); a failed step is printed as "The PR merged; the follow-up step failed: <reason>", with no retry suggested.
 * `git-pr merge` on an already merged PR says so and still moves its `Dev` subtask to Done when it is In Progress.
-* Tests: a merged-PR reply with no branches, the follow-up steps and their wording.
+* `closeAlreadyMergedPullRequest` holds the already-merged path so it is tested without the CLI; `PullRequestRef` says an empty branch name only occurs on a merged PR (PR 92 review).
+* Tests: a merged-PR reply with no branches, the follow-up steps and their wording, and the already-merged path.
 
 ## rev 197 (2026-12-08)
 
