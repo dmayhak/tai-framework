@@ -205,7 +205,7 @@ export function finishApproved(deps: FinishDeps): (task: DevTask, prUrl: string)
             // TAI-858: a verification run that left no verdict says why as far as known and carries the end of its own output, as a build run's hand-off does.
             if (!ran.ok) {
                 const stop = describeVerificationStop(ran, "unfinished", task.parent.key);
-                return await say(`the verification run did not finish: ${ran.what ?? ran.summary}`, stop.next, { cause: stop.cause, output: stop.output });
+                return await say(stop.what, stop.next, { cause: stop.cause, output: stop.output });
             }
             const story = await deps.workTracker.getIssue(task.parent.key);
             // Only the Tester's own new comments count (a stamped "(tester)"), and any Not verified: among them keeps the Story open.
@@ -216,7 +216,7 @@ export function finishApproved(deps: FinishDeps): (task: DevTask, prUrl: string)
             const last = verdicts.includes("not-verified") ? "not-verified" : verdicts[verdicts.length - 1];
             if (last === undefined) {
                 const stop = describeVerificationStop(ran, "no-comment", task.parent.key);
-                return await say("the verification run left no Verified: or Not verified: comment from the Tester.", stop.next, { cause: stop.cause, output: stop.output });
+                return await say(stop.what, stop.next, { cause: stop.cause, output: stop.output });
             }
             if (last === "not-verified") return await say(`${task.parent.key} was not verified against its criteria, so it stays open.`, `read the Not verified: comment on ${task.parent.key}.`);
             // Verified from this PR alone is not enough while other work on the Story is still open.

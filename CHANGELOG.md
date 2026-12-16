@@ -8,7 +8,8 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 * `describeVerificationStop` (in `stop-reason.ts`, sharing its cause logic with `describeStop`) gives the stop reason for a verification run that did not finish or left no verdict: what stopped, the cause as far as it is known (a refused command named when the end of the output reads as a refusal), and what to do next.
 * The hand-off (`yoloHandoff`) adds a `Cause:` line and the end of the run's own output, kept apart from the lines, as a build run's hand-off does.
-* Tests: a clean run with no verdict, a refused command, and a run that did not finish.
+* The stopped-at line is the stop reason's own `what` (built once, never repeating the output; PR 93 review).
+* Tests: a clean run with no verdict, a refused command, a run that did not finish, and `describeVerificationStop` on its own, including the limit branch.
 * Not done by this change: finding the cause of the TAI-853 run and a live unattended run that posts its comment (TAI-857's AC-1 and AC-3).
 
 ## rev 198 (2026-12-15)

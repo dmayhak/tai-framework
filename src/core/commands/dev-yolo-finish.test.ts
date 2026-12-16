@@ -391,7 +391,7 @@ describe("finishApproved (TAI-634)", () => {
         await world(async ({ deps, task, handoffs, verdict }) => {
             verdict.ok = false;
             await finishApproved(deps)(task, "u");
-            assert.match(handoffs[0]!, /the verification run did not finish: verify failed/);
+            assert.match(handoffs[0]!, /The verification run did not finish\.[\s\S]*verify failed/);
         });
     });
 
@@ -469,7 +469,7 @@ describe("finishApproved hardening (PR 23 review)", () => {
                 ...deps,
                 verify: async () => ({ ok: false, summary: "the run timed out. Last output:\nrunning tests", what: "the run timed out", output: "running tests" }),
             })(task, "u");
-            assert.match((out as { reason: string }).reason, /^the verification run did not finish: the run timed out$/);
+            assert.match((out as { reason: string }).reason, /^The verification run did not finish: the run timed out\.$/);
             assert.match(handoffs[0]!, /The end of the run's own output:\n\{noformat\}\nrunning tests\n\{noformat\}/);
             assert.doesNotMatch(handoffs[0]!, /Last output/);
         }));
