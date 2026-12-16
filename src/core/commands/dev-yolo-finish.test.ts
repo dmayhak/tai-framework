@@ -433,6 +433,47 @@ describe("finishApproved hardening (PR 23 review)", () => {
             assert.match(handoffs[0]!, /left no Verified: or Not verified: comment from the Tester/);
         }));
 
+    it("puts the end of the run's output in the hand-off when the run posted no verdict (TAI-858)", () =>
+        world(async ({ deps, task, handoffs, verdict }) => {
+            verdict.text = null;
+            const out = await finishApproved({
+                ...deps,
+                verify: async () => ({ ok: true, summary: "x", output: "Checked AC-1 and AC-2.\nAll criteria look met." }),
+            })(task, "u");
+            assert.equal(out.state, "waiting");
+            const note = handoffs[0]!;
+            assert.match(note, /left no Verified: or Not verified: comment from the Tester/);
+            assert.match(note, /Cause: not known; the end of the run's output is below/);
+            assert.match(note, /The end of the run's own output:\n\{noformat\}\nChecked AC-1 and AC-2\.\nAll criteria look met\.\n\{noformat\}/);
+            assert.match(note, /Next: .*run \/tai-verify TAI-\d+ by hand/);
+        }));
+
+    it("names the command the permission system refused when the run's output says so (TAI-858)", () =>
+        world(async ({ deps, task, handoffs, verdict }) => {
+            verdict.text = null;
+            await finishApproved({
+                ...deps,
+                verify: async () => ({
+                    ok: true,
+                    summary: "x",
+                    output: "I could not post the comment.\nPermission to use Bash with command `tai --as tester issue comment TAI-1 \"x\"` was denied.",
+                }),
+            })(task, "u");
+            assert.match(handoffs[0]!, /permission system looks to have refused \{\{tai --as tester issue comment/);
+            assert.match(handoffs[0]!, /was denied\./);
+        }));
+
+    it("carries the output of a verification run that did not finish, and says what happened to it (TAI-858)", () =>
+        world(async ({ deps, task, handoffs }) => {
+            const out = await finishApproved({
+                ...deps,
+                verify: async () => ({ ok: false, summary: "the run timed out. Last output:\nrunning tests", what: "the run timed out", output: "running tests" }),
+            })(task, "u");
+            assert.match((out as { reason: string }).reason, /^the verification run did not finish: the run timed out$/);
+            assert.match(handoffs[0]!, /The end of the run's own output:\n\{noformat\}\nrunning tests\n\{noformat\}/);
+            assert.doesNotMatch(handoffs[0]!, /Last output/);
+        }));
+
     it("does not close a verified Story while other work on it is open", () =>
         world(
             async ({ deps, task, handoffs, tracker }) => {

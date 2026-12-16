@@ -71,8 +71,11 @@ export interface YoloDeps {
 }
 
 /** What a person reads on the ticket when the run stops. */
-export function yoloHandoff(done: string, stoppedAt: string, next: string): string {
-    return `Handoff: DEV-YOLO run. ${done}\n\nStopped: ${stoppedAt}\n\nNext: ${next}`;
+export function yoloHandoff(done: string, stoppedAt: string, next: string, why?: { readonly cause: string; readonly output: string }): string {
+    // TAI-858: a stop that has a cause and the end of the run's own output says them, as a build run's hand-off does.
+    return why
+        ? `Handoff: DEV-YOLO run. ${done}\n\nStopped: ${forJira(stoppedAt)}\nCause: ${forJira(why.cause)}\nNext: ${forJira(next)}${outputSection(why.output)}`
+        : `Handoff: DEV-YOLO run. ${done}\n\nStopped: ${stoppedAt}\n\nNext: ${next}`;
 }
 
 /** The hand-off for a build run that stopped without a PR (TAI-710): three short lines, then the agent's own output apart from them. */

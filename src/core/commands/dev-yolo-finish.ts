@@ -17,6 +17,7 @@ import type { DevTask, DevTaskOutcome } from "./do-dev-tasks.js";
 import { DirtyTreeError } from "./dev-tasks-git.js";
 import { isMergeConflict } from "./git-pr.js";
 import { yoloHandoff, type ConflictStop } from "./dev-yolo.js";
+import { describeVerificationStop, type RunEnd } from "./stop-reason.js";
 import { stampedAs } from "../storage/stamp.js";
 
 /** TAI-714: the bounded wait for a CI run. The elapsed time is the sum of the sleeps, so no clock is involved. */
@@ -55,7 +56,7 @@ export interface FinishDeps {
     /** Brings the working tree to the updated default branch, so the verification runs on what was merged. Throws when it cannot. */
     readonly prepare: () => Promise<void>;
     /** The Tessa run: it posts one `Verified:` or `Not verified:` comment on the Story or Bug. */
-    readonly verify: (task: DevTask) => Promise<{ readonly ok: boolean; readonly summary: string }>;
+    readonly verify: (task: DevTask) => Promise<RunEnd & { readonly ok: boolean }>;
     readonly handoff: (key: string, body: string) => Promise<void>;
     /** TAI-733: when set, a merge refused for a conflict is answered `conflict` (no hand-off) so the run can resolve it and ask for a fresh review. */
     readonly resolveConflicts?: boolean;
@@ -99,14 +100,14 @@ export function finishApproved(deps: FinishDeps): (task: DevTask, prUrl: string)
         const notes: string[] = [];
         // Before the merge the Dev ticket carries the hand-off. After it the Dev ticket is Done and drops out of the open work, so
         // the hand-off goes on the Story or Bug that stays open, and says what the Dev ticket did.
-        const say = async (stoppedAt: string, next: string): Promise<DevTaskOutcome> => {
+        const say = async (stoppedAt: string, next: string, why?: { readonly cause: string; readonly output: string }): Promise<DevTaskOutcome> => {
             const done = devDone
                 ? `Dev ticket ${devKey} is Done: its PR was reviewed and approved by the automated reviewer and merged: ${prUrl}.`
                 : merged
                   ? `The PR was reviewed and approved by the automated reviewer and merged by this run: ${prUrl}. Dev ticket ${devKey} is not Done.`
                   : `The PR was reviewed and approved by the automated reviewer and was not merged by this run: ${prUrl}.`;
             try {
-                await deps.handoff(devDone ? task.parent.key : devKey, yoloHandoff(notes.length ? `${done} Note: ${notes.join("; ")}.` : done, stoppedAt, next));
+                await deps.handoff(devDone ? task.parent.key : devKey, yoloHandoff(notes.length ? `${done} Note: ${notes.join("; ")}.` : done, stoppedAt, next, why));
             } catch (err) {
                 return { state: "waiting", reason: `${stoppedAt} (and the hand-off comment could not be posted: ${errorText(err)})` };
             }
@@ -201,7 +202,11 @@ export function finishApproved(deps: FinishDeps): (task: DevTask, prUrl: string)
             // Only a comment that appeared during the verification run counts, never an older verdict.
             const before = new Set(((await deps.workTracker.getIssue(task.parent.key))?.comments ?? []).map((c) => c.id));
             const ran = await deps.verify(task);
-            if (!ran.ok) return await say(`the verification run did not finish: ${ran.summary}`, `run /tai-verify ${task.parent.key} by hand.`);
+            // TAI-858: a verification run that left no verdict says why as far as known and carries the end of its own output, as a build run's hand-off does.
+            if (!ran.ok) {
+                const stop = describeVerificationStop(ran, "unfinished", task.parent.key);
+                return await say(`the verification run did not finish: ${ran.what ?? ran.summary}`, stop.next, { cause: stop.cause, output: stop.output });
+            }
             const story = await deps.workTracker.getIssue(task.parent.key);
             // Only the Tester's own new comments count (a stamped "(tester)"), and any Not verified: among them keeps the Story open.
             const verdicts = (story?.comments ?? [])
@@ -209,7 +214,10 @@ export function finishApproved(deps: FinishDeps): (task: DevTask, prUrl: string)
                 .map((c) => verificationVerdict(c.body))
                 .filter((v) => v !== null);
             const last = verdicts.includes("not-verified") ? "not-verified" : verdicts[verdicts.length - 1];
-            if (last === undefined) return await say("the verification run left no Verified: or Not verified: comment from the Tester.", `run /tai-verify ${task.parent.key} by hand.`);
+            if (last === undefined) {
+                const stop = describeVerificationStop(ran, "no-comment", task.parent.key);
+                return await say("the verification run left no Verified: or Not verified: comment from the Tester.", stop.next, { cause: stop.cause, output: stop.output });
+            }
             if (last === "not-verified") return await say(`${task.parent.key} was not verified against its criteria, so it stays open.`, `read the Not verified: comment on ${task.parent.key}.`);
             // Verified from this PR alone is not enough while other work on the Story is still open.
             const openSiblings = (await deps.workTracker.search({ projectKey: deps.projectKey, parentKey: task.parent.key, exhaustive: true, readYourWrites: true })).filter((i) => i.status !== Status.Done && i.status !== Status.Canceled);

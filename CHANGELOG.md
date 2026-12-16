@@ -2,6 +2,15 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 199 (2026-12-15)
+
+**TAI-857 (Dev TAI-858): the hand-off for an unattended verification run that left no verdict carries the end of the run's output.** In the first unattended Bob run (TAI-853) the verification run left no `Verified:` comment and the hand-off said only that, so the cause could not be told.
+
+* `describeVerificationStop` (in `stop-reason.ts`, sharing its cause logic with `describeStop`) gives the stop reason for a verification run that did not finish or left no verdict: what stopped, the cause as far as it is known (a refused command named when the end of the output reads as a refusal), and what to do next.
+* The hand-off (`yoloHandoff`) adds a `Cause:` line and the end of the run's own output, kept apart from the lines, as a build run's hand-off does.
+* Tests: a clean run with no verdict, a refused command, and a run that did not finish.
+* Not done by this change: finding the cause of the TAI-853 run and a live unattended run that posts its comment (TAI-857's AC-1 and AC-3).
+
 ## rev 198 (2026-12-15)
 
 **TAI-861 (Dev TAI-862): `git-pr merge` no longer crashes after a successful Bitbucket merge.** Seen in HSA (PR 106): the PR merged, then the command printed only "Cannot read properties of undefined (reading 'branch')" and the `Dev` subtask stayed In Progress.
