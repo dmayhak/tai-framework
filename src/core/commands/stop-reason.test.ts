@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { describeStop, forJira, outputSection, refusedCommand, stopLines, trimmedOutput } from "./stop-reason.js";
+import { describeStop, describeVerificationStop, forJira, outputSection, refusedCommand, stopLines, trimmedOutput } from "./stop-reason.js";
 
 describe("trimmedOutput (TAI-710)", () => {
     it("keeps the last eight non-empty lines, one per line, each cut to a readable length", () => {
@@ -142,5 +142,34 @@ describe("describeStop (TAI-710)", () => {
         assert.equal(outputSection(s.output), "\n\nThe end of the run's own output:\n{noformat}\na\nb\n{noformat}");
         assert.equal(outputSection("x {noformat} y"), "\n\nThe end of the run's own output:\n{noformat}\nx { noformat } y\n{noformat}", "agent text cannot close the block early");
         assert.equal(outputSection(""), "");
+    });
+});
+
+describe("describeVerificationStop (TAI-858)", () => {
+    it("says what happened to a run that did not finish, with its output and the by-hand step", () => {
+        const s = describeVerificationStop({ summary: "x", what: "the run exited with code 1", output: "tests failed" }, "unfinished", "TAI-9");
+        assert.equal(s.what, "The verification run did not finish: the run exited with code 1.");
+        assert.equal(s.output, "tests failed");
+        assert.match(s.next, /run \/tai-verify TAI-9 by hand/);
+    });
+
+    it("says a clean run left no verdict, and that the cause is not known when nothing reads as a refusal", () => {
+        const s = describeVerificationStop({ summary: "", output: "Looked at AC-1." }, "no-comment", "TAI-9");
+        assert.match(s.what, /left no Verified: or Not verified: comment from the Tester/);
+        assert.match(s.cause, /^not known; the end of the run's output is below/);
+        assert.match(s.next, /read the output below.*run \/tai-verify TAI-9 by hand/);
+    });
+
+    it("names a refused command, and says to wait for a limit that matches no known message", () => {
+        const refused = describeVerificationStop({ summary: "", output: "Permission to use Bash with command `tai --as tester issue comment TAI-9 x` was denied." }, "no-comment", "TAI-9");
+        assert.match(refused.cause, /refused `tai --as tester issue comment TAI-9 x`/);
+        const limit = describeVerificationStop({ summary: "", what: "the run exited with code 1", output: "the quota is used up", limitNote: "the quota is used up" }, "unfinished", "TAI-9");
+        assert.match(limit.cause, /usage limit that matches no known message/);
+        assert.match(limit.next, /wait for the limit to reset.*run \/tai-verify TAI-9 by hand/);
+    });
+
+    it("never repeats the output inside the stopped-at line", () => {
+        const s = describeVerificationStop({ summary: "the run timed out. Last output:\nrunning tests", output: "running tests" }, "unfinished", "TAI-9");
+        assert.doesNotMatch(s.what, /running tests|Last output/);
     });
 });

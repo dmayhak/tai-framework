@@ -86,16 +86,43 @@ function sentence(text: string): string {
  * `no-pr` is one that finished cleanly and left no open PR; `no-work` finished cleanly but the Story's PR it found did not move (TAI-828).
  */
 export function describeStop(run: RunEnd, kind: "unfinished" | "no-pr" | "no-work"): StopReason {
-    const { what: ended, output: raw } = split(run);
-    const output = trimmedOutput(raw);
-    // Read from the untruncated text: a command named late in a long line must not be cut off before it is looked for.
-    const refusal = refusedCommand(raw);
     const what = kind === "unfinished"
-        ? sentence(`The build run did not finish${ended ? `: ${ended}` : ""}`)
+        ? sentence(`The build run did not finish${split(run).what ? `: ${split(run).what}` : ""}`)
         : kind === "no-work"
           ? "The build run finished but no work landed on the Story's open PR: its head did not move."
           : "The build run finished but no open PR for this ticket was found.";
     const afterClean = kind === "no-work" ? "check that this ticket's commits are on the Story's branch and pushed, then run the ticket again with /tai-work." : "check the branch and open the PR with /tai-work.";
+    return explain(run, what, {
+        again: "run the ticket again with /tai-work",
+        afterLimit: kind === "unfinished" ? "wait for the limit to reset if it was one, then run the ticket again with /tai-work." : afterClean,
+        otherwise: kind === "unfinished" ? "read the reason, fix what it names, and run the ticket again with /tai-work." : afterClean,
+    });
+}
+
+/**
+ * The reason for a verification run that left no verdict (TAI-858). `unfinished` is a run that ended on an exit code, a signal or the
+ * time limit; `no-comment` finished cleanly and posted no `Verified:` or `Not verified:` comment. The same lines as a build run's,
+ * with the end of the run's own output and, when the output reads as a refusal, the command the permission system refused.
+ */
+export function describeVerificationStop(run: RunEnd, kind: "unfinished" | "no-comment", key: string): StopReason {
+    const ended = split(run).what;
+    const what = kind === "unfinished"
+        ? sentence(`The verification run did not finish${ended ? `: ${ended}` : ""}`)
+        : "The verification run finished but left no Verified: or Not verified: comment from the Tester.";
+    const byHand = `run /tai-verify ${key} by hand`;
+    return explain(run, what, {
+        again: byHand,
+        afterLimit: kind === "unfinished" ? `wait for the limit to reset if it was one, then ${byHand}.` : `${byHand}.`,
+        otherwise: `read the output below to see what the run did, then ${byHand}.`,
+    });
+}
+
+/** The cause and the next step for a run that stopped, from the end of its output; `what` and the wording of the steps come from the caller. */
+function explain(run: RunEnd, what: string, next: { readonly again: string; readonly afterLimit: string; readonly otherwise: string }): StopReason {
+    const { output: raw } = split(run);
+    const output = trimmedOutput(raw);
+    // Read from the untruncated text: a command named late in a long line must not be cut off before it is looked for.
+    const refusal = refusedCommand(raw);
     const limit = run.limitNote ? "The output also mentions a usage limit that matches no known message (the output below has the line); if it was one, capture the wording for TAI-743." : "";
     if (refusal) {
         // The wording is the agent's own and a heuristic reads it, so the cause says what it looks like, not that it is certain.
@@ -105,7 +132,7 @@ export function describeStop(run: RunEnd, kind: "unfinished" | "no-pr" | "no-wor
         return {
             what,
             cause: limit ? `${looks} ${limit}` : looks,
-            next: "if that is what happened, allow that command in the project's Claude settings or do that step by hand; either way read the output below, then run the ticket again with /tai-work.",
+            next: `if that is what happened, allow that command in the project's Claude settings or do that step by hand; either way read the output below, then ${next.again}.`,
             output,
         };
     }
@@ -113,14 +140,14 @@ export function describeStop(run: RunEnd, kind: "unfinished" | "no-pr" | "no-wor
         return {
             what,
             cause: "the run's output mentions a usage limit that matches no known message (the output below has the line). If it was one, capture the wording for TAI-743.",
-            next: kind === "unfinished" ? "wait for the limit to reset if it was one, then run the ticket again with /tai-work." : afterClean,
+            next: next.afterLimit,
             output,
         };
     }
     return {
         what,
         cause: output === "" ? "not known; the run printed nothing." : "not known; the end of the run's output is below.",
-        next: kind === "unfinished" ? "read the reason, fix what it names, and run the ticket again with /tai-work." : afterClean,
+        next: next.otherwise,
         output,
     };
 }
