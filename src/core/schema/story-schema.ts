@@ -277,9 +277,12 @@ export const STORY_SUBTASK_MAP: Record<StoryType, SubtaskType[]> = {
  * Unlike the other out-of-map types (a note, see `subtaskOutsideMapNote`), this one has no judgment call:
  * review happens on the PR, and a stray ticket cannot be deleted on Jira Free. `null` for every other type.
  * The type stays in `SubtaskType` only so historical tickets parse.
+ * TAI-855: the name is compared by its letters alone, so `CodeReview` (Jira's display name), `Code-Review`, `CODE_REVIEW`
+ * and the like get the same refusal as `code-review`; without it they reached Jira and came back as
+ * "issuetype: Specify an issue type".
  */
 export function retiredSubtaskRefusal(issueType: string): string | null {
-    if (issueType !== SubtaskType.CodeReview) return null;
+    if (issueType.toLowerCase().replace(/[^a-z]/g, "") !== SubtaskType.CodeReview.replace(/[^a-z]/g, "")) return null;
     return (
         `Refused: \`${SubtaskType.CodeReview}\` is a retired subtask type. Review happens on the PR (git-pr review-prep), not on a ticket, so no ticket was created. ` +
         `A Story expects these subtask types: ${STORY_SUBTASK_MAP[StoryType.Story].join(", ")}.`

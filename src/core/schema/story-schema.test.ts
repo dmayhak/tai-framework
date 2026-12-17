@@ -586,6 +586,13 @@ describe("retiredSubtaskRefusal (TAI-676)", () => {
         for (const type of STORY_SUBTASK_MAP[StoryType.Story]) assert.ok(refusal.includes(type), type);
     });
 
+    it("refuses the spellings Jira and the CLI use for the type, with the same message (TAI-855)", () => {
+        const refusal = retiredSubtaskRefusal(SubtaskType.CodeReview)!;
+        for (const spelling of ["CodeReview", "CODE-REVIEW", "Code-Review", "code_review", "code review", "codereview"]) {
+            assert.equal(retiredSubtaskRefusal(spelling), refusal, spelling);
+        }
+    });
+
     it("is null for every other type, so out-of-map types still get only the note", () => {
         for (const type of [...Object.values(SubtaskType), ...Object.values(StoryType), "epic"]) {
             if (type === SubtaskType.CodeReview) continue;

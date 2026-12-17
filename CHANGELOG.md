@@ -2,6 +2,13 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 200 (2026-12-16)
+
+**TAI-855: `issue create` refuses every spelling of the retired `code-review` type.** The refusal compared the type with the exact string `code-review`. `CodeReview` (Jira's display name), `Code-Review`, `CODE_REVIEW` and the like passed it, reached Jira and came back as `issuetype: Specify an issue type`, after the CLI had gone to the backend. No ticket was made, but the message did not say why.
+
+* `retiredSubtaskRefusal` compares the type by its letters alone, so every spelling gets the refusal `code-review` gets, before any ticket is made. Every other type is unchanged (the existing test over all other types still holds).
+* Tests: the spellings in `story-schema.test.ts`, and `issue create CodeReview` through the real CLI in `cli.test.ts`.
+
 ## rev 199 (2026-12-15)
 
 **TAI-857 (Dev TAI-858): the hand-off for an unattended verification run that left no verdict carries the end of the run's output.** In the first unattended Bob run (TAI-853) the verification run left no `Verified:` comment and the hand-off said only that, so the cause could not be told.
