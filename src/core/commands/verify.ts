@@ -3,7 +3,7 @@
  *
  * Checks a Story's finished work against its numbered acceptance criteria before it closes. Read-only:
  * it loads Tessa (tester) with the Story's `AC-n` lines and the diff of every Dev PR on the Story, open or
- * merged, plus the instructions for the one stamped `Verified:` / `Not verified:` comment she then posts
+ * merged (or of the PRs linked to a Story or Bug that has no Dev subtask), plus the instructions for the one stamped `Verified:` / `Not verified:` comment she then posts
  * (`storage/verification.ts`). No new subtask type, and nothing here blocks a merge or a close: `/tai-ready`
  * and the close warning only show when no such comment exists.
  *
@@ -114,7 +114,7 @@ export function renderVerifyBody(input: VerifyTurnInput): string {
 
     lines.push("## Pull requests", "");
     if (pullRequests.length === 0) {
-        lines.push("This Story has no Dev subtask and no pull request is linked to it. There is no diff to check; say so, and do not post `Verified:`.", "");
+        lines.push("This ticket has no Dev subtask and no pull request is linked to it. There is no diff to check; say so, and do not post `Verified:`.", "");
     }
     const perPr = Math.max(DIFF_FLOOR, Math.floor((OUTPUT_BUDGET - 8_000) / Math.max(pullRequests.length, 1)));
     for (const row of pullRequests) {

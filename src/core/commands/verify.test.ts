@@ -177,7 +177,7 @@ describe("renderVerifyBody", () => {
 
     it("says there is nothing to check for a Story with no Dev subtask", () => {
         const out = renderVerifyBody({ persona, story: issue(), pullRequests: [] });
-        assert.match(out, /no Dev subtask and no pull request is linked to it/);
+        assert.match(out, /This ticket has no Dev subtask and no pull request is linked to it/);
     });
 
     it("quotes an earlier verification comment's first line and asks for a fresh check", () => {
