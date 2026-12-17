@@ -96,6 +96,36 @@ describe("findVerifyPullRequests", () => {
         assert.deepEqual(rows.map((r) => [r.devKey, r.pr?.id]), [["TAI-2", "10"], ["TAI-3", "11"]]);
     });
 
+    it("uses the PRs linked to the Story or Bug itself when it has no Dev subtask (TAI-863)", async () => {
+        const rows = await findVerifyPullRequests(
+            deps([], { "TAI-1": ["https://github.com/acme/widgets/pull/94", "https://example.com/not-a-pr"] }, { "94": pr("94", "merged") }),
+            toIssueKey("TAI-1")
+        );
+        assert.deepEqual(rows.map((r) => [r.devKey, r.pr?.id]), [["TAI-1", "94"]]);
+    });
+
+    it("uses the Story's own PR links when its only Dev subtask is Canceled, and gives no row when it has none (TAI-863)", async () => {
+        const withLink = await findVerifyPullRequests(
+            deps([dev("TAI-2", Status.Canceled)], { "TAI-1": ["https://github.com/acme/widgets/pull/94"] }, { "94": pr("94", "open") }),
+            toIssueKey("TAI-1")
+        );
+        assert.deepEqual(withLink.map((r) => [r.devKey, r.pr?.id]), [["TAI-1", "94"]]);
+        const none = await findVerifyPullRequests(deps([], {}, {}), toIssueKey("TAI-1"));
+        assert.deepEqual(none, []);
+    });
+
+    it("leaves the Story's own PR links out when it has a Dev subtask, so its rows are as before (TAI-863)", async () => {
+        const rows = await findVerifyPullRequests(
+            deps(
+                [dev("TAI-2", Status.Done)],
+                { "TAI-1": ["https://github.com/acme/widgets/pull/50"], "TAI-2": ["https://github.com/acme/widgets/pull/10"] },
+                { "10": pr("10", "merged"), "50": pr("50", "merged") }
+            ),
+            toIssueKey("TAI-1")
+        );
+        assert.deepEqual(rows.map((r) => [r.devKey, r.pr?.id]), [["TAI-2", "10"]]);
+    });
+
     it("says so for a Dev subtask with no PR link, and for a PR that could not be read", async () => {
         const rows = await findVerifyPullRequests(
             deps([dev("TAI-2", Status.Done), dev("TAI-3", Status.Done)], { "TAI-3": ["https://bitbucket.org/acme/widgets/pull-requests/99"] }, {}),
@@ -147,7 +177,7 @@ describe("renderVerifyBody", () => {
 
     it("says there is nothing to check for a Story with no Dev subtask", () => {
         const out = renderVerifyBody({ persona, story: issue(), pullRequests: [] });
-        assert.match(out, /no Dev subtask/);
+        assert.match(out, /This ticket has no Dev subtask and no pull request is linked to it/);
     });
 
     it("quotes an earlier verification comment's first line and asks for a fresh check", () => {

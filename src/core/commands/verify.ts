@@ -3,7 +3,7 @@
  *
  * Checks a Story's finished work against its numbered acceptance criteria before it closes. Read-only:
  * it loads Tessa (tester) with the Story's `AC-n` lines and the diff of every Dev PR on the Story, open or
- * merged, plus the instructions for the one stamped `Verified:` / `Not verified:` comment she then posts
+ * merged (or of the PRs linked to a Story or Bug that has no Dev subtask), plus the instructions for the one stamped `Verified:` / `Not verified:` comment she then posts
  * (`storage/verification.ts`). No new subtask type, and nothing here blocks a merge or a close: `/tai-ready`
  * and the close warning only show when no such comment exists.
  *
@@ -25,7 +25,7 @@ export function parsePullRequestUrl(url: string): { readonly repo: string; reado
     return match ? { repo: match[1]!, id: match[2]! } : null;
 }
 
-/** One Dev subtask's pull request, as `verify` found it. */
+/** One pull request, as `verify` found it. `devKey` is the ticket it is linked to: a Dev subtask, or the Story or Bug itself when it has none. */
 export interface VerifyPullRequest {
     readonly devKey: IssueKey;
     /** `workspace/repo`. */
@@ -41,22 +41,28 @@ export interface FindVerifyPullRequestsDeps {
     readonly projectKey: string;
 }
 
-/** Every pull request linked to a Dev subtask of `story`. A subtask with no PR link gets a row with a note. */
+/**
+ * Every pull request linked to a Dev subtask of `story`. A subtask with no PR link gets a row with a note.
+ * TAI-863: when the Story or Bug has no Dev subtask (a Bug fixed on its own PR, say), the pull requests linked to the
+ * Story or Bug itself are used instead, so the Tester has a diff to check. A Story with Dev subtasks shows only theirs.
+ */
 export async function findVerifyPullRequests(deps: FindVerifyPullRequestsDeps, story: IssueKey): Promise<VerifyPullRequest[]> {
     const subtasks = await deps.workTracker.search({ projectKey: deps.projectKey, parentKey: story, issueTypes: [SubtaskType.Dev], exhaustive: true });
     const rows: VerifyPullRequest[] = [];
-    for (const dev of subtasks) {
-        if (dev.status === Status.Canceled) continue;
-        const links = (await deps.workTracker.getRemoteLinks(dev.key)).map((l) => parsePullRequestUrl(l.url)).filter((p) => p !== null);
+    const readLinked = async (key: IssueKey, noLinkNote: string | null): Promise<void> => {
+        const links = (await deps.workTracker.getRemoteLinks(key)).map((l) => parsePullRequestUrl(l.url)).filter((p) => p !== null);
         if (links.length === 0) {
-            rows.push({ devKey: dev.key, repo: "", pr: null, note: "no pull request is linked to this Dev subtask" });
-            continue;
+            if (noLinkNote !== null) rows.push({ devKey: key, repo: "", pr: null, note: noLinkNote });
+            return;
         }
         for (const link of links) {
             const pr = await deps.gitHost.getPullRequest(toRepoId(link.repo), toPullRequestId(link.id)).catch(() => null);
-            rows.push(pr ? { devKey: dev.key, repo: link.repo, pr } : { devKey: dev.key, repo: link.repo, pr: null, note: `pull request ${link.id} on ${link.repo} could not be read` });
+            rows.push(pr ? { devKey: key, repo: link.repo, pr } : { devKey: key, repo: link.repo, pr: null, note: `pull request ${link.id} on ${link.repo} could not be read` });
         }
-    }
+    };
+    const devSubtasks = subtasks.filter((dev) => dev.status !== Status.Canceled);
+    for (const dev of devSubtasks) await readLinked(dev.key, "no pull request is linked to this Dev subtask");
+    if (devSubtasks.length === 0) await readLinked(story, null);
     return rows;
 }
 
@@ -108,7 +114,7 @@ export function renderVerifyBody(input: VerifyTurnInput): string {
 
     lines.push("## Pull requests", "");
     if (pullRequests.length === 0) {
-        lines.push("This Story has no Dev subtask. There is no diff to check; say so, and do not post `Verified:`.", "");
+        lines.push("This ticket has no Dev subtask and no pull request is linked to it. There is no diff to check; say so, and do not post `Verified:`.", "");
     }
     const perPr = Math.max(DIFF_FLOOR, Math.floor((OUTPUT_BUDGET - 8_000) / Math.max(pullRequests.length, 1)));
     for (const row of pullRequests) {
