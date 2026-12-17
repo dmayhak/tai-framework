@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 201 (2026-12-16)
+
+**TAI-863 (Dev TAI-864): `verify` shows the PRs linked to a Story or Bug that has no Dev subtask.** Verifying TAI-855, a Bug fixed on its own PR with no Dev subtask, `verify` said there was no diff to check and told the Tester not to post `Verified:`, so the check had to be made by hand.
+
+* `findVerifyPullRequests` reads the Story's or Bug's own PR links when it has no Dev subtask (a Canceled one does not count). A Story with Dev subtasks shows the same rows as before and ignores its own links.
+* The briefing for a ticket with neither a Dev subtask nor a linked PR now says so in those words.
+* Tests: the three cases in `verify.test.ts` and the wording.
+
 ## rev 200 (2026-12-16)
 
 **TAI-855: `issue create` refuses every spelling of the retired `code-review` type.** The refusal compared the type with the exact string `code-review`. `CodeReview` (Jira's display name), `Code-Review`, `CODE_REVIEW` and the like passed it, reached Jira and came back as `issuetype: Specify an issue type`, after the CLI had gone to the backend. No ticket was made, but the message did not say why.

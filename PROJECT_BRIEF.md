@@ -4,7 +4,7 @@
 > vision, design decisions, and open questions. Every persona and every AI session must
 > read this file first. When decisions change, update this file — do not let it drift.
 >
-> **Last updated:** 2026-12-16 (rev 200). The revision history is in `CHANGELOG.md`; this file states what is
+> **Last updated:** 2026-12-16 (rev 201). The revision history is in `CHANGELOG.md`; this file states what is
 > true now. A change to the brief adds an entry there, not here.
 >
 > **Working title:** Team AI · **Package/repo:** `tai-framework` · **Command prefix:** `/tai_`
@@ -531,7 +531,7 @@ comments (page-level and inline) — not just Jira; `Skipped:`, `Handoff:` and `
   by an edit (post a new comment instead). Other markers (`Q:`, `Skipped:`, `Handoff:`, `Verified:`) can be edited. When the tracker cannot look up the caller's account, the refusal of a comment that looks like another account's says so and that it may be wrong. `issue comment` prints the new comment's id, so it can be named here.
 - **`Verified:` / `Not verified:`** — Jira issue comments only: the result of `verify <STORY-KEY>` (the
   `/tai-verify` skill), which loads Tessa with a Story's or Bug's `AC-n` acceptance criteria and the diff of every
-  Dev PR on it, open or merged. She posts one stamped comment whose first line is `Verified: all N criteria met`
+  Dev PR on it, open or merged (a Story or Bug with no Dev subtask: the PRs linked to it directly). She posts one stamped comment whose first line is `Verified: all N criteria met`
   or `Not verified: M of N criteria not met`, then one bullet per criterion with its verdict and evidence; a
   criterion she could not tell counts as not met. It is a record for a human to read, not a gate: `/tai-ready`
   marks an In Progress Story or Bug whose Dev subtasks are all Done and which has neither comment "not verified"
