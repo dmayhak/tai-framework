@@ -7,6 +7,8 @@ import path from "node:path";
 
 import {
     CONTAINER_LABEL,
+    rootLabelFor,
+    stripUrlCredentials,
     DEFINITION_FILES,
     REVIEW_CONTAINER_ENV_KEYS,
     buildPodmanRunArgs,
@@ -52,6 +54,7 @@ describe("what the review container is given (TAI-869)", () => {
         assert.deepEqual(env, {
             TAI_BACKEND: "jira",
             TAI_PROJECT_KEY: "TAI",
+            ANTHROPIC_API_KEY: "sk-ant-x",
             TAI_JIRA_EMAIL: "bob@x.co",
             TAI_JIRA_API_TOKEN: "jira-secret",
             GITHUB_TOKEN: "reba-token",
@@ -73,6 +76,7 @@ describe("what the review container is given (TAI-869)", () => {
     const spec = {
         image: "tai-review:abc",
         name: "tai-review-1",
+        rootLabel: "tai.root=abc",
         envFile: "/t/env",
         workdir: "/work",
         home: "/home/runner",
@@ -90,6 +94,7 @@ describe("what the review container is given (TAI-869)", () => {
         assert.ok(args.includes("--rm"));
         assert.deepEqual(args.slice(args.indexOf("--name"), args.indexOf("--name") + 2), ["--name", "tai-review-1"]);
         assert.deepEqual(args.slice(args.indexOf("--label"), args.indexOf("--label") + 2), ["--label", CONTAINER_LABEL]);
+        assert.ok(args.includes("tai.root=abc"), "and tied to its service clone");
         for (const a of ["--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--userns=keep-id"]) assert.ok(args.includes(a), a);
         assert.deepEqual(args.slice(args.indexOf("--env-file"), args.indexOf("--env-file") + 2), ["--env-file", "/t/env"]);
         const mounts = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
@@ -153,13 +158,15 @@ describe("createReviewContainer (TAI-869)", () => {
         const removed: string[] = [];
         const findings = path.join(f.root, "findings");
         await mkdir(findings);
+        const login = path.join(f.root, "login.json");
+        await writeFile(login, "{}");
         try {
             const head = (await readFile(path.join(f.root, "head"), "utf8")).trim();
             const container = createReviewContainer({
                 cwd: f.clone,
                 taiHome: "/home/del/.tai-framework",
                 env: { TAI_BACKEND: "jira", TAI_JIRA_API_TOKEN: "jira-secret", GITHUB_TOKEN: "bob-github", PATH: "/usr/bin" },
-                claudeLogin: "/home/del/.claude/.credentials.json",
+                claudeLogin: login,
                 exec: fakeExec(calls),
                 removeNow: (n) => removed.push(n),
             });
@@ -196,7 +203,7 @@ describe("createReviewContainer (TAI-869)", () => {
             await assert.rejects(stat(tree), "and so is the tree");
 
             // A second step reuses the image: the existence check passes the first time only because the fake says so.
-            const again = createReviewContainer({ cwd: f.clone, taiHome: "/t", env: {}, exec: fakeExec(calls, { imageExists: true }), removeNow: () => undefined });
+            const again = createReviewContainer({ cwd: f.clone, taiHome: "/t", env: {}, claudeLogin: login, exec: fakeExec(calls, { imageExists: true }), removeNow: () => undefined });
             const second = await again.start({ sourceBranch: "TAI-1-x", sourceCommit: head, findingsDir: findings, extraEnv: {} });
             await second.cleanup();
             assert.equal(calls.filter((c) => c.args[0] === "build").length, 2, "no further build when the tagged image exists");
@@ -227,6 +234,32 @@ describe("createReviewContainer (TAI-869)", () => {
         const container = createReviewContainer({ cwd: tmpdir(), taiHome: "/t", env: {}, exec: fakeExec(calls), removeNow: (n) => removed.push(n) });
         assert.equal(await container.removeLeftovers(), 2);
         assert.deepEqual(removed, ["aaa111", "bbb222"]);
-        assert.deepEqual(calls[0]!.args, ["ps", "-a", "-q", "--filter", `label=${CONTAINER_LABEL}`]);
+        assert.deepEqual(calls[0]!.args, ["ps", "-a", "-q", "--filter", `label=${CONTAINER_LABEL}`, "--filter", `label=${rootLabelFor(tmpdir())}`]);
+        assert.notEqual(rootLabelFor("/a"), rootLabelFor("/b"), "another project's clone has another label");
+    });
+
+    it("strips a user:token@ part from a remote URL and leaves other URLs alone", () => {
+        assert.equal(stripUrlCredentials("https://user:tok@github.com/o/r.git"), "https://github.com/o/r.git");
+        assert.equal(stripUrlCredentials("https://github.com/o/r.git"), "https://github.com/o/r.git");
+        assert.equal(stripUrlCredentials("git@github.com:o/r.git"), "git@github.com:o/r.git");
+    });
+
+    it("stops with a named reason when there is no Claude login of either kind, and starts nothing", async () => {
+        const f = await fixture(true);
+        const calls: Call[] = [];
+        try {
+            const head = (await readFile(path.join(f.root, "head"), "utf8")).trim();
+            const none = createReviewContainer({ cwd: f.clone, taiHome: "/t", env: {}, claudeLogin: path.join(f.root, "absent.json"), exec: fakeExec(calls), removeNow: () => undefined });
+            await assert.rejects(none.start({ sourceBranch: "TAI-1-x", sourceCommit: head, findingsDir: f.root, extraEnv: {} }), /no Claude login for the container/);
+            // A token in the service's environment is enough, and goes in the env file, not on a mount.
+            const token = createReviewContainer({ cwd: f.clone, taiHome: "/t", env: { CLAUDE_CODE_OAUTH_TOKEN: "oauth-secret" }, claudeLogin: path.join(f.root, "absent.json"), exec: fakeExec(calls, { imageExists: true }), removeNow: () => undefined });
+            const run = await token.start({ sourceBranch: "TAI-1-x", sourceCommit: head, findingsDir: f.root, extraEnv: {} });
+            const argv = run.launch.args([]);
+            assert.match(await readFile(argv[argv.indexOf("--env-file") + 1]!, "utf8"), /^CLAUDE_CODE_OAUTH_TOKEN=oauth-secret$/m);
+            assert.ok(!argv.join(" ").includes("absent.json"), "no mount for a file that is not there");
+            await run.cleanup();
+        } finally {
+            await f.cleanup();
+        }
     });
 });

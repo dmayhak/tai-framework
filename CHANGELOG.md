@@ -11,6 +11,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 * Found while building it: the review step reads the PR's linked ticket and the reviewer persona, so its container needs Bob's Jira token after all. Decided with the human: it gets that and no GitHub token of Bob's. The ADR and TAI-868's AC-2 now say so.
 * `runHeadlessClaude` takes an optional `launch` (the command that wraps the run, its environment, and a `stop` that removes the container), used for the review run only.
 * Tests: the container module (settings, tag, allow-list, env file, run arguments, the clone and the build from the default branch), `launch` in the headless runner, and the review wiring.
+* Review round 1: leftovers are found by a label of their own clone (another project's live review is not touched); `TAI_GIT_WORKSPACE` is passed; a login by `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` works and a missing login stops the step with a named reason; a `user:token@` part is removed from the remote URL in the container's tree; the image build has a 15 minute timeout. Left as is: `stop()` runs `podman rm` synchronously (at most 30 seconds, only when a step ends), and a read-only login file cannot refresh an OAuth token in the container (noted in the brief).
 * Not done here: refusing a DEV-YOLO merge of a PR that touches `containers/`, a read-only Jira identity for the review, the network allow-list.
 
 ## rev 201 (2026-12-16)

@@ -16,7 +16,7 @@
 
 import { execFile, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -40,6 +40,16 @@ export const DEFINITION_FILES = ["containers/base.Containerfile", "containers/re
 /** The label every container this module makes carries, so a container left behind can be found and removed. */
 export const CONTAINER_LABEL = "tai.service=review";
 
+/** A label for one service clone, so a run removes only its own leftovers and not another project's live review. */
+export function rootLabelFor(cwd: string): string {
+    return `tai.root=${createHash("sha256").update(cwd).digest("hex").slice(0, 12)}`;
+}
+
+/** The URL without a `user:token@` part, so a credential in the service clone's remote never reaches the container's tree. */
+export function stripUrlCredentials(url: string): string {
+    return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/i, "$1");
+}
+
 /** A tag from the definitions' contents: a changed definition is a new image, an unchanged one is reused. */
 export function imageTagFor(contents: readonly string[]): string {
     const hash = createHash("sha256");
@@ -60,6 +70,10 @@ export const REVIEW_CONTAINER_ENV_KEYS: readonly string[] = [
     "TAI_JIRA_API_TOKEN",
     "TAI_GIT_HOST",
     "TAI_GIT_REPOS",
+    "TAI_GIT_WORKSPACE",
+    // A login by key or token instead of a login file; the env file is mode 0600 and temp-only.
+    "ANTHROPIC_API_KEY",
+    "CLAUDE_CODE_OAUTH_TOKEN",
 ];
 
 /** The step's variables: the allow-listed ones that are set, then `extra`, which wins. */
@@ -92,6 +106,8 @@ export interface ContainerMount {
 export interface PodmanRunSpec {
     readonly image: string;
     readonly name: string;
+    /** The label that ties the container to one service clone (`rootLabelFor`). */
+    readonly rootLabel: string;
     readonly envFile: string;
     readonly workdir: string;
     readonly home: string;
@@ -111,6 +127,8 @@ export function buildPodmanRunArgs(spec: PodmanRunSpec): string[] {
         spec.name,
         "--label",
         CONTAINER_LABEL,
+        "--label",
+        spec.rootLabel,
         "--userns=keep-id",
         "--user",
         spec.user,
@@ -142,7 +160,7 @@ export interface ContainerDeps {
     readonly env: NodeJS.ProcessEnv;
     /** Claude's login file, mounted read-only; the person's own, under their home, unless a test names another. */
     readonly claudeLogin?: string;
-    readonly exec?: (file: string, args: readonly string[], options?: { readonly cwd?: string }) => Promise<{ readonly stdout: string }>;
+    readonly exec?: (file: string, args: readonly string[], options?: { readonly cwd?: string; readonly timeoutMs?: number }) => Promise<{ readonly stdout: string }>;
     /** Removes a container by name, once the step is over; replaced in a test. */
     readonly removeNow?: (name: string) => void;
 }
@@ -163,22 +181,25 @@ export interface ReviewContainerRun {
 }
 
 export interface ReviewContainer {
-    /** Removes every container this module left behind; the number removed. Called at the start of a run. */
+    /** Removes the containers this service clone left behind (not another project's); the number removed. Called at the start of a run. */
     readonly removeLeftovers: () => Promise<number>;
     readonly start: (input: ReviewContainerInput) => Promise<ReviewContainerRun>;
 }
 
 const CONTAINER_HOME = "/home/runner";
 const WORKDIR = "/work";
+/** An image build that runs longer than this is a hung one; the step then stops with that reason. */
+const BUILD_TIMEOUT_MS = 15 * 60_000;
 
 function removeContainerNow(name: string): void {
     spawnSync("podman", ["rm", "-f", "-t", "2", name], { stdio: "ignore", timeout: 30_000 });
 }
 
 export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
-    const exec = deps.exec ?? (async (file, args, options) => execFileAsync(file, [...args], { ...(options?.cwd ? { cwd: options.cwd } : {}), maxBuffer: 64 * 1024 * 1024 }));
+    const exec = deps.exec ?? (async (file, args, options) => execFileAsync(file, [...args], { ...(options?.cwd ? { cwd: options.cwd } : {}), ...(options?.timeoutMs ? { timeout: options.timeoutMs } : {}), maxBuffer: 64 * 1024 * 1024 }));
     const removeNow = deps.removeNow ?? removeContainerNow;
     const claudeLogin = deps.claudeLogin ?? path.join(homedir(), ".claude", ".credentials.json");
+    const rootLabel = rootLabelFor(deps.cwd);
     let image: Promise<string> | undefined;
 
     // The definitions come from the default branch, never from the working tree or an unmerged PR, and the image is tagged with their hash.
@@ -202,8 +223,8 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
         const context = await mkdtemp(path.join(tmpdir(), "tai-image-"));
         try {
             for (const [i, file] of DEFINITION_FILES.entries()) await writeFile(path.join(context, path.basename(file)), contents[i]!);
-            await exec("podman", ["build", "-q", "-t", `tai-base:${tag}`, "-f", path.join(context, "base.Containerfile"), context]);
-            await exec("podman", ["build", "-q", "--build-arg", `BASE=tai-base:${tag}`, "-t", reviewImage, "-f", path.join(context, "review.Containerfile"), context]);
+            await exec("podman", ["build", "-q", "-t", `tai-base:${tag}`, "-f", path.join(context, "base.Containerfile"), context], { timeoutMs: BUILD_TIMEOUT_MS });
+            await exec("podman", ["build", "-q", "--build-arg", `BASE=tai-base:${tag}`, "-t", reviewImage, "-f", path.join(context, "review.Containerfile"), context], { timeoutMs: BUILD_TIMEOUT_MS });
         } finally {
             await rm(context, { recursive: true, force: true });
         }
@@ -212,7 +233,7 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
 
     return {
         removeLeftovers: async () => {
-            const listed = (await exec("podman", ["ps", "-a", "-q", "--filter", `label=${CONTAINER_LABEL}`]).catch(() => ({ stdout: "" }))).stdout
+            const listed = (await exec("podman", ["ps", "-a", "-q", "--filter", `label=${CONTAINER_LABEL}`, "--filter", `label=${rootLabel}`]).catch(() => ({ stdout: "" }))).stdout
                 .split("\n")
                 .map((l) => l.trim())
                 .filter((l) => l !== "");
@@ -234,7 +255,7 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                 const tree = path.join(scratch, "tree");
                 const origin = (await exec("git", ["remote", "get-url", "origin"], { cwd: deps.cwd })).stdout.trim();
                 await exec("git", ["clone", "-q", "--no-hardlinks", deps.cwd, tree]);
-                await exec("git", ["remote", "set-url", "origin", origin], { cwd: tree });
+                await exec("git", ["remote", "set-url", "origin", stripUrlCredentials(origin)], { cwd: tree });
                 await exec("git", ["fetch", "-q", "origin", `+refs/heads/${input.sourceBranch}:refs/remotes/origin/${input.sourceBranch}`], { cwd: tree });
                 await exec("git", ["checkout", "-q", "--detach", input.sourceCommit], { cwd: tree });
                 // The Claude permission rules are the person's own and are not in git, so they are copied into the clone.
@@ -244,10 +265,17 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
 
                 const envFile = path.join(scratch, "env");
                 await writeFile(envFile, formatEnvFile({ ...reviewContainerEnv(deps.env, input.extraEnv) }), { mode: 0o600 });
+                // The login is a file, or a key or token in the env file; with neither, say so here rather than let podman fail on a mount.
+                const loginFile = await access(claudeLogin).then(() => true, () => false);
+                const hasTokenLogin = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"].some((k) => (deps.env[k] ?? "") !== "");
+                if (!loginFile && !hasTokenLogin) {
+                    throw new Error(`no Claude login for the container: ${claudeLogin} is missing and neither ANTHROPIC_API_KEY nor CLAUDE_CODE_OAUTH_TOKEN is set`);
+                }
                 const name = `tai-review-${randomBytes(4).toString("hex")}`;
                 const spec: PodmanRunSpec = {
                     image: imageName,
                     name,
+                    rootLabel,
                     envFile,
                     workdir: WORKDIR,
                     home: CONTAINER_HOME,
@@ -257,7 +285,7 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                         { host: tree, container: WORKDIR, readOnly: false },
                         { host: input.findingsDir, container: input.findingsDir, readOnly: false },
                         { host: deps.taiHome, container: deps.taiHome, readOnly: true },
-                        { host: claudeLogin, container: `${CONTAINER_HOME}/.claude/.credentials.json`, readOnly: true },
+                        ...(loginFile ? [{ host: claudeLogin, container: `${CONTAINER_HOME}/.claude/.credentials.json`, readOnly: true }] : []),
                     ],
                 };
                 const head = buildPodmanRunArgs(spec);

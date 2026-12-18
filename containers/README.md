@@ -7,4 +7,4 @@ service passes each step only the variables and mounts it needs, from its own co
 * `review.Containerfile`: the review step's image, built on the base.
 
 The service builds them only from the default branch, tagged with a hash of these files, so a change reaches a run only
-after a person has merged it. DEV-YOLO refuses to merge a PR that touches this folder.
+after a person has merged it. Making DEV-YOLO refuse to merge a PR that touches this folder is TAI-871; until then a person reviews such a PR with care.
