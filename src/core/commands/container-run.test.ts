@@ -9,6 +9,8 @@ import {
     CONTAINER_LABEL,
     rootLabelFor,
     stripUrlCredentials,
+    containerRemoteUrl,
+    GIT_TOKEN_ENV,
     DEFINITION_FILES,
     REVIEW_CONTAINER_ENV_KEYS,
     buildPodmanRunArgs,
@@ -191,6 +193,7 @@ describe("createReviewContainer (TAI-869)", () => {
             const tree = argv[argv.indexOf("-v") + 1]!.split(":")[0]!;
             assert.equal((await readFile(path.join(tree, "README.md"), "utf8")).trim(), "changed");
             assert.ok(!(await readdir(tree)).includes(".env"), "no .env in the container's tree");
+            assert.ok(argv.some((x) => x.startsWith("GIT_CONFIG_KEY_0=")), "git is told how to sign in");
             assert.equal(await readFile(path.join(tree, ".claude", "settings.local.json"), "utf8"), `{"permissions":{}}\n`, "the permission rules are copied in");
             // The env file has the reviewer's token and the allow-listed settings, and not Bob's GitHub token.
             const envFile = argv[argv.indexOf("--env-file") + 1]!;
@@ -249,6 +252,14 @@ describe("createReviewContainer (TAI-869)", () => {
         assert.equal(stripUrlCredentials("https://user:tok@github.com/o/r.git"), "https://github.com/o/r.git");
         assert.equal(stripUrlCredentials("https://github.com/o/r.git"), "https://github.com/o/r.git");
         assert.equal(stripUrlCredentials("git@github.com:o/r.git"), "git@github.com:o/r.git");
+    });
+
+    it("gives the container's tree an https remote for a GitHub ssh one, since there are no ssh keys, and signs in with the step's token", () => {
+        assert.equal(containerRemoteUrl("git@github.com:dmayhak/tai-framework.git"), "https://github.com/dmayhak/tai-framework.git");
+        assert.equal(containerRemoteUrl("ssh://git@github.com/o/r.git"), "https://github.com/o/r.git");
+        assert.equal(containerRemoteUrl("https://user:tok@github.com/o/r.git"), "https://github.com/o/r.git");
+        assert.equal(containerRemoteUrl("https://github.com/o/r"), "https://github.com/o/r");
+        assert.ok(GIT_TOKEN_ENV["GIT_CONFIG_VALUE_0"]!.includes("$GITHUB_TOKEN"), "the helper reads the variable; no token is written into it");
     });
 
     it("stops with a named reason when there is no Claude login of either kind, and starts nothing", async () => {

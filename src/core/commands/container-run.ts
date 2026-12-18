@@ -45,6 +45,25 @@ export function rootLabelFor(cwd: string): string {
     return `tai.root=${createHash("sha256").update(cwd).digest("hex").slice(0, 12)}`;
 }
 
+/**
+ * The remote the container's tree is given. The container has no ssh keys, so a GitHub ssh remote (`git@github.com:o/r.git`,
+ * `ssh://git@github.com/o/r.git`) becomes its https form, which the step's own `GITHUB_TOKEN` signs in to (`GIT_CONFIG_*` below);
+ * any other remote is kept, without a `user:token@` part.
+ */
+export function containerRemoteUrl(url: string): string {
+    const m = /^(?:git@github\.com:|ssh:\/\/git@github\.com\/)(.+?)(?:\.git)?\/?$/i.exec(url.trim());
+    if (m) return `https://github.com/${m[1]}.git`;
+    return stripUrlCredentials(url.trim());
+}
+
+/** Git settings, as environment variables, that sign an https GitHub remote in with the step's `GITHUB_TOKEN` and keep nothing on disk. */
+export const GIT_TOKEN_ENV: Readonly<Record<string, string>> = {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "credential.https://github.com.helper",
+    GIT_CONFIG_VALUE_0: '!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f',
+    GIT_TERMINAL_PROMPT: "0",
+};
+
 /** The URL without a `user:token@` part, so a credential in the service clone's remote never reaches the container's tree. */
 export function stripUrlCredentials(url: string): string {
     return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/i, "$1");
@@ -258,7 +277,7 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                 await exec("git", ["remote", "set-url", "origin", origin], { cwd: tree });
                 await exec("git", ["fetch", "-q", "origin", `+refs/heads/${input.sourceBranch}:refs/remotes/origin/${input.sourceBranch}`], { cwd: tree });
                 // Only after the fetch, which may need the credential: the tree the container sees then keeps none.
-                await exec("git", ["remote", "set-url", "origin", stripUrlCredentials(origin)], { cwd: tree });
+                await exec("git", ["remote", "set-url", "origin", containerRemoteUrl(origin)], { cwd: tree });
                 await exec("git", ["checkout", "-q", "--detach", input.sourceCommit], { cwd: tree });
                 // The Claude permission rules are the person's own and are not in git, so they are copied into the clone.
                 const rules = path.join(deps.cwd, ".claude", "settings.local.json");
@@ -284,7 +303,7 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                     workdir: WORKDIR,
                     home: CONTAINER_HOME,
                     user: `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
-                    env: { HOME: CONTAINER_HOME, TAI_ROOT: `${WORKDIR}/.tai` },
+                    env: { HOME: CONTAINER_HOME, TAI_ROOT: `${WORKDIR}/.tai`, ...GIT_TOKEN_ENV },
                     mounts: [
                         { host: tree, container: WORKDIR, readOnly: false },
                         { host: input.findingsDir, container: input.findingsDir, readOnly: false },
