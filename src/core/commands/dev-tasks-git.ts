@@ -9,6 +9,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { readWorkingTree } from "../git/local-check.js";
+import { runRemoteGit } from "../git/remote-git.js";
+import { assertSafeBranchName } from "../git/review-prep.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -36,6 +38,21 @@ export async function defaultBranch(cwd: string): Promise<string> {
     } catch {
         return "main";
     }
+}
+
+/**
+ * TAI-871: the paths a PR changes against the default branch, read in the service's clone: both branches are fetched, then the
+ * names are listed for the PR's head commit (`--no-renames`, so a file moved out of a folder is listed under its old path too).
+ * Throws when the fetch or the diff fails, so a caller never takes "could not tell" for "nothing changed".
+ */
+export async function changedPaths(cwd: string, pr: { readonly sourceBranch: string; readonly sourceCommit: string }): Promise<string[]> {
+    const base = await defaultBranch(cwd);
+    assertSafeBranchName(base);
+    assertSafeBranchName(pr.sourceBranch);
+    if (!/^[0-9a-f]{7,64}$/i.test(pr.sourceCommit)) throw new Error(`"${pr.sourceCommit}" is not a commit id`);
+    await runRemoteGit(["fetch", "-q", "origin", `+refs/heads/${base}:refs/remotes/origin/${base}`, `+refs/heads/${pr.sourceBranch}:refs/remotes/origin/${pr.sourceBranch}`], cwd);
+    const { stdout } = await execFileAsync("git", ["diff", "--name-only", "--no-renames", "-z", `origin/${base}...${pr.sourceCommit}`], { cwd, maxBuffer: 64 * 1024 * 1024 });
+    return stdout.split("\0").filter((p) => p !== "");
 }
 
 /** Throws a `DirtyTreeError` unless the working tree is clean. */

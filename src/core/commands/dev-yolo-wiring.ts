@@ -18,7 +18,7 @@ import { findOpenPullRequest, findTicketPullRequest, limitStageTracker, listOpen
 import { runYolo, reviewDecisionOnHead, ownDecisionCount, isDecisionsComment, type YoloDeps } from "./dev-yolo.js";
 import { yoloStopReasons } from "./yolo-checks.js";
 import { finishApproved } from "./dev-yolo-finish.js";
-import { checkoutPosition, resumeBranchFor, unpushedCommits, unpushedOnCheckout } from "./dev-tasks-git.js";
+import { changedPaths, checkoutPosition, resumeBranchFor, unpushedCommits, unpushedOnCheckout } from "./dev-tasks-git.js";
 import type { ReviewContainer, ReviewContainerRun } from "./container-run.js";
 import { pausedAwareHandoff, wasPausedOnLimit, type UsageLimitLatch } from "./usage-limit.js";
 
@@ -62,6 +62,8 @@ export interface YoloWiring {
         readonly assertClean: () => Promise<void>;
         readonly prepare: () => Promise<void>;
     };
+    /** TAI-871: the paths a PR changes, read in the service's clone unless a test supplies them. */
+    readonly changedPaths?: (pr: PullRequestRef) => Promise<readonly string[]>;
     readonly runClaude?: (prompt: string, options: HeadlessRunOptions) => Promise<HeadlessRunResult>;
     /** TAI-869: when set, the review run happens in a container made for it, and not in this process. */
     readonly reviewContainer?: ReviewContainer;
@@ -240,6 +242,7 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
                         workTracker: w.workTracker,
                         projectKey: w.projectKey,
                         pullRequest,
+                        changedPaths: w.changedPaths ?? ((pr) => changedPaths(w.cwd, pr)),
                         checkCommand: w.finish.checkCommand,
                         ...(w.finish.requiredApprovals !== undefined ? { requiredApprovals: w.finish.requiredApprovals } : {}),
                         ...(w.finish.requireCi !== undefined ? { requireCi: w.finish.requireCi } : {}),
