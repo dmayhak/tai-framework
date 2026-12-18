@@ -1,0 +1,232 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import {
+    CONTAINER_LABEL,
+    DEFINITION_FILES,
+    REVIEW_CONTAINER_ENV_KEYS,
+    buildPodmanRunArgs,
+    createReviewContainer,
+    formatEnvFile,
+    imageTagFor,
+    reviewContainerEnabled,
+    reviewContainerEnv,
+} from "./container-run.js";
+
+describe("review container settings (TAI-869)", () => {
+    it("is on only for true or 1", () => {
+        assert.equal(reviewContainerEnabled({}), false);
+        assert.equal(reviewContainerEnabled({ TAI_REVIEW_IN_CONTAINER: "" }), false);
+        assert.equal(reviewContainerEnabled({ TAI_REVIEW_IN_CONTAINER: "no" }), false);
+        assert.equal(reviewContainerEnabled({ TAI_REVIEW_IN_CONTAINER: "true" }), true);
+        assert.equal(reviewContainerEnabled({ TAI_REVIEW_IN_CONTAINER: " 1 " }), true);
+    });
+
+    it("tags an image by its definitions: the same text gives the same tag, a changed or moved one a new tag", () => {
+        assert.equal(imageTagFor(["a", "b"]), imageTagFor(["a", "b"]));
+        assert.notEqual(imageTagFor(["a", "b"]), imageTagFor(["a", "c"]));
+        assert.notEqual(imageTagFor(["ab", ""]), imageTagFor(["a", "b"]));
+        assert.match(imageTagFor(["a"]), /^[0-9a-f]{12}$/);
+    });
+});
+
+describe("what the review container is given (TAI-869)", () => {
+    const service = {
+        TAI_BACKEND: "jira",
+        TAI_PROJECT_KEY: "TAI",
+        TAI_JIRA_EMAIL: "bob@x.co",
+        TAI_JIRA_API_TOKEN: "jira-secret",
+        GITHUB_TOKEN: "bob-github-token",
+        TAI_REVIEWER_GITHUB_TOKEN: "reba-token",
+        ANTHROPIC_API_KEY: "sk-ant-x",
+        TAI_CHECK_COMMAND: "npm test",
+        PATH: "/usr/bin",
+    };
+
+    it("takes only the allow-listed settings from the service, so Bob's GitHub token and the rest never reach it", () => {
+        const env = reviewContainerEnv(service, { GITHUB_TOKEN: "reba-token", TAI_UNATTENDED_CHECK: "1" });
+        assert.deepEqual(env, {
+            TAI_BACKEND: "jira",
+            TAI_PROJECT_KEY: "TAI",
+            TAI_JIRA_EMAIL: "bob@x.co",
+            TAI_JIRA_API_TOKEN: "jira-secret",
+            GITHUB_TOKEN: "reba-token",
+            TAI_UNATTENDED_CHECK: "1",
+        });
+        assert.ok(!REVIEW_CONTAINER_ENV_KEYS.includes("GITHUB_TOKEN"));
+    });
+
+    it("has no GITHUB_TOKEN at all when the reviewer's is not given, and not Bob's", () => {
+        assert.equal(reviewContainerEnv(service, {})["GITHUB_TOKEN"], undefined);
+    });
+
+    it("writes an env file and refuses a value with a line break", () => {
+        assert.equal(formatEnvFile({ A: "1", B: "x=y" }), "A=1\nB=x=y\n");
+        assert.throws(() => formatEnvFile({ A: "1\nGITHUB_TOKEN=bob" }), /line break/);
+        assert.throws(() => formatEnvFile({ "A B": "1" }), /not a variable name/);
+    });
+
+    const spec = {
+        image: "tai-review:abc",
+        name: "tai-review-1",
+        envFile: "/t/env",
+        workdir: "/work",
+        home: "/home/runner",
+        user: "1000:1000",
+        env: { HOME: "/home/runner", TAI_ROOT: "/work/.tai" },
+        mounts: [
+            { host: "/t/tree", container: "/work", readOnly: false },
+            { host: "/home/del/.claude/.credentials.json", container: "/home/runner/.claude/.credentials.json", readOnly: true },
+        ],
+    };
+
+    it("builds a run that is named, labelled, removed on exit, without capabilities, with a read-only root and only the given mounts", () => {
+        const args = buildPodmanRunArgs(spec);
+        assert.equal(args[0], "run");
+        assert.ok(args.includes("--rm"));
+        assert.deepEqual(args.slice(args.indexOf("--name"), args.indexOf("--name") + 2), ["--name", "tai-review-1"]);
+        assert.deepEqual(args.slice(args.indexOf("--label"), args.indexOf("--label") + 2), ["--label", CONTAINER_LABEL]);
+        for (const a of ["--cap-drop=all", "--security-opt=no-new-privileges", "--read-only", "--userns=keep-id"]) assert.ok(args.includes(a), a);
+        assert.deepEqual(args.slice(args.indexOf("--env-file"), args.indexOf("--env-file") + 2), ["--env-file", "/t/env"]);
+        const mounts = args.flatMap((a, i) => (args[i - 1] === "-v" ? [a] : []));
+        assert.deepEqual(mounts, ["/t/tree:/work", "/home/del/.claude/.credentials.json:/home/runner/.claude/.credentials.json:ro"]);
+        assert.equal(args[args.length - 1], "tai-review:abc", "the image is last, so the command follows it");
+    });
+
+    it("keeps secrets off the command line: only the non-secret variables are passed with -e", () => {
+        const args = buildPodmanRunArgs(spec);
+        const passed = args.flatMap((a, i) => (args[i - 1] === "-e" ? [a] : []));
+        assert.deepEqual(passed, ["HOME=/home/runner", "TAI_ROOT=/work/.tai"]);
+    });
+});
+
+describe("createReviewContainer (TAI-869)", () => {
+    type Call = { file: string; args: string[]; cwd?: string };
+
+    /** A service clone with a main branch holding the definitions, and an origin it can fetch the PR's branch from. */
+    async function fixture(definitions: boolean): Promise<{ root: string; clone: string; cleanup: () => Promise<void> }> {
+        const root = await mkdtemp(path.join(tmpdir(), "tai-container-"));
+        const origin = path.join(root, "origin.git");
+        const clone = path.join(root, "clone");
+        const git = (cwd: string, ...args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+        execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+        execFileSync("git", ["clone", "-q", origin, clone]);
+        await mkdir(path.join(clone, "containers"), { recursive: true });
+        await mkdir(path.join(clone, ".claude"), { recursive: true });
+        await writeFile(path.join(clone, "README.md"), "x\n");
+        if (definitions) for (const f of DEFINITION_FILES) await writeFile(path.join(clone, f), `# ${f}\nFROM scratch\n`);
+        await writeFile(path.join(clone, ".claude", "settings.local.json"), `{"permissions":{}}\n`);
+        await writeFile(path.join(clone, ".env"), "TAI_JIRA_API_TOKEN=bob-secret\nGITHUB_TOKEN=bob\n");
+        git(clone, "add", "README.md", ...(definitions ? ["containers"] : []));
+        git(clone, "commit", "-q", "-m", "init");
+        git(clone, "push", "-q", "origin", "main");
+        git(clone, "checkout", "-q", "-b", "TAI-1-x");
+        await writeFile(path.join(clone, "README.md"), "changed\n");
+        git(clone, "commit", "-q", "-am", "pr");
+        git(clone, "push", "-q", "origin", "TAI-1-x");
+        const head = git(clone, "rev-parse", "HEAD").trim();
+        git(clone, "checkout", "-q", "main");
+        await writeFile(path.join(root, "head"), head);
+        return { root, clone, cleanup: () => rm(root, { recursive: true, force: true }) };
+    }
+
+    function fakeExec(calls: Call[], opts: { imageExists?: boolean } = {}) {
+        return async (file: string, args: readonly string[], options?: { cwd?: string }) => {
+            calls.push({ file, args: [...args], ...(options?.cwd ? { cwd: options.cwd } : {}) });
+            if (file === "podman" && args[0] === "image") {
+                if (opts.imageExists) return { stdout: "" };
+                throw new Error("no such image");
+            }
+            if (file === "podman" && args[0] === "ps") return { stdout: "aaa111\nbbb222\n" };
+            if (file === "podman") return { stdout: "" };
+            return (await import("node:util")).promisify((await import("node:child_process")).execFile)(file, [...args], { ...(options?.cwd ? { cwd: options.cwd } : {}) });
+        };
+    }
+
+    it("builds the images from the default branch's definitions, once, and starts a labelled container on a fresh clone of the PR's head with no .env", async () => {
+        const f = await fixture(true);
+        const calls: Call[] = [];
+        const removed: string[] = [];
+        const findings = path.join(f.root, "findings");
+        await mkdir(findings);
+        try {
+            const head = (await readFile(path.join(f.root, "head"), "utf8")).trim();
+            const container = createReviewContainer({
+                cwd: f.clone,
+                taiHome: "/home/del/.tai-framework",
+                env: { TAI_BACKEND: "jira", TAI_JIRA_API_TOKEN: "jira-secret", GITHUB_TOKEN: "bob-github", PATH: "/usr/bin" },
+                claudeLogin: "/home/del/.claude/.credentials.json",
+                exec: fakeExec(calls),
+                removeNow: (n) => removed.push(n),
+            });
+            const run = await container.start({ sourceBranch: "TAI-1-x", sourceCommit: head, findingsDir: findings, extraEnv: { GITHUB_TOKEN: "reba-token" } });
+            const builds = calls.filter((c) => c.file === "podman" && c.args[0] === "build");
+            assert.equal(builds.length, 2, "the base, then the review image");
+            assert.match(builds[1]!.args.join(" "), /--build-arg BASE=tai-base:[0-9a-f]{12}/);
+
+            const argv = run.launch.args(["-p", "hello", "--permission-mode", "acceptEdits"]);
+            assert.equal(run.launch.bin, "podman");
+            assert.deepEqual(argv.slice(-4), ["-p", "hello", "--permission-mode", "acceptEdits"]);
+            assert.equal(argv[argv.length - 5], "claude");
+            assert.ok(argv.includes("--label"));
+            // The tree mounted at /work is the PR's head, without the service clone's .env.
+            const tree = argv[argv.indexOf("-v") + 1]!.split(":")[0]!;
+            assert.equal((await readFile(path.join(tree, "README.md"), "utf8")).trim(), "changed");
+            assert.ok(!(await readdir(tree)).includes(".env"), "no .env in the container's tree");
+            assert.equal(await readFile(path.join(tree, ".claude", "settings.local.json"), "utf8"), `{"permissions":{}}\n`, "the permission rules are copied in");
+            // The env file has the reviewer's token and the allow-listed settings, and not Bob's GitHub token.
+            const envFile = argv[argv.indexOf("--env-file") + 1]!;
+            const text = await readFile(envFile, "utf8");
+            assert.match(text, /^GITHUB_TOKEN=reba-token$/m);
+            assert.match(text, /^TAI_JIRA_API_TOKEN=jira-secret$/m);
+            assert.ok(!text.includes("bob-github"));
+            assert.equal(((await stat(envFile)).mode & 0o777).toString(8), "600");
+            assert.ok(!argv.join(" ").includes("reba-token") && !argv.join(" ").includes("jira-secret"), "no secret on the command line");
+
+            const name = argv[argv.indexOf("--name") + 1]!;
+            run.launch.stop();
+            assert.deepEqual(removed, [name]);
+
+            await run.cleanup();
+            await assert.rejects(stat(envFile), "the env file is gone with the step");
+            await assert.rejects(stat(tree), "and so is the tree");
+
+            // A second step reuses the image: the existence check passes the first time only because the fake says so.
+            const again = createReviewContainer({ cwd: f.clone, taiHome: "/t", env: {}, exec: fakeExec(calls, { imageExists: true }), removeNow: () => undefined });
+            const second = await again.start({ sourceBranch: "TAI-1-x", sourceCommit: head, findingsDir: findings, extraEnv: {} });
+            await second.cleanup();
+            assert.equal(calls.filter((c) => c.args[0] === "build").length, 2, "no further build when the tagged image exists");
+        } finally {
+            await f.cleanup();
+        }
+    });
+
+    it("builds only from the default branch: with no definitions there, it refuses and starts nothing", async () => {
+        const f = await fixture(false);
+        const calls: Call[] = [];
+        try {
+            // The working tree has the definitions, but the default branch does not.
+            await mkdir(path.join(f.clone, "containers"), { recursive: true });
+            for (const file of DEFINITION_FILES) await writeFile(path.join(f.clone, file), "FROM scratch\n");
+            const head = (await readFile(path.join(f.root, "head"), "utf8")).trim();
+            const container = createReviewContainer({ cwd: f.clone, taiHome: "/t", env: {}, exec: fakeExec(calls), removeNow: () => undefined });
+            await assert.rejects(container.start({ sourceBranch: "TAI-1-x", sourceCommit: head, findingsDir: f.root, extraEnv: {} }), /is not on origin\/main.*merged first/);
+            assert.equal(calls.filter((c) => c.file === "podman" && c.args[0] === "build").length, 0);
+        } finally {
+            await f.cleanup();
+        }
+    });
+
+    it("removes the containers left behind, by label, and says how many", async () => {
+        const calls: Call[] = [];
+        const removed: string[] = [];
+        const container = createReviewContainer({ cwd: tmpdir(), taiHome: "/t", env: {}, exec: fakeExec(calls), removeNow: (n) => removed.push(n) });
+        assert.equal(await container.removeLeftovers(), 2);
+        assert.deepEqual(removed, ["aaa111", "bbb222"]);
+        assert.deepEqual(calls[0]!.args, ["ps", "-a", "-q", "--filter", `label=${CONTAINER_LABEL}`]);
+    });
+});

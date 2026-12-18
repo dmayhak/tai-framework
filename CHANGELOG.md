@@ -2,6 +2,17 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 202 (2026-12-17)
+
+**TAI-868 (Dev TAI-869): the unattended review step can run in a podman container.** The first step of the design in the ADR "Run unattended Dev work in podman containers, one step per container" (TAI-859, TAI-860). Today every step of an unattended run is a `claude -p` process in the service's clone, as the person's user, with the clone's `.env` and the only separation a filter on the environment.
+
+* With `TAI_REVIEW_IN_CONTAINER=true` the review run starts in a container made for it: a fresh clone of the PR's head with no `.env`, an env file made for the step from an allow-list (the reviewer's token, not Bob's `GITHUB_TOKEN`), Claude's login and the TAI install read-only, a read-only root, no capabilities, and a label so a container left behind is removed at the next run's start. Setting it off changes nothing.
+* The image is built from the new `containers/` folder, only from the default branch, tagged with a hash of the definitions. Base image digest and Claude Code version are pinned.
+* Found while building it: the review step reads the PR's linked ticket and the reviewer persona, so its container needs Bob's Jira token after all. Decided with the human: it gets that and no GitHub token of Bob's. The ADR and TAI-868's AC-2 now say so.
+* `runHeadlessClaude` takes an optional `launch` (the command that wraps the run, its environment, and a `stop` that removes the container), used for the review run only.
+* Tests: the container module (settings, tag, allow-list, env file, run arguments, the clone and the build from the default branch), `launch` in the headless runner, and the review wiring.
+* Not done here: refusing a DEV-YOLO merge of a PR that touches `containers/`, a read-only Jira identity for the review, the network allow-list.
+
 ## rev 201 (2026-12-16)
 
 **TAI-863 (Dev TAI-864): `verify` shows the PRs linked to a Story or Bug that has no Dev subtask.** Verifying TAI-855, a Bug fixed on its own PR with no Dev subtask, `verify` said there was no diff to check and told the Tester not to post `Verified:`, so the check had to be made by hand.

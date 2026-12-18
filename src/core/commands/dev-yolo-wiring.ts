@@ -19,6 +19,7 @@ import { runYolo, reviewDecisionOnHead, ownDecisionCount, isDecisionsComment, ty
 import { yoloStopReasons } from "./yolo-checks.js";
 import { finishApproved } from "./dev-yolo-finish.js";
 import { checkoutPosition, resumeBranchFor, unpushedCommits, unpushedOnCheckout } from "./dev-tasks-git.js";
+import type { ReviewContainer, ReviewContainerRun } from "./container-run.js";
 import { pausedAwareHandoff, wasPausedOnLimit, type UsageLimitLatch } from "./usage-limit.js";
 
 export interface YoloWiring {
@@ -62,6 +63,8 @@ export interface YoloWiring {
         readonly prepare: () => Promise<void>;
     };
     readonly runClaude?: (prompt: string, options: HeadlessRunOptions) => Promise<HeadlessRunResult>;
+    /** TAI-869: when set, the review run happens in a container made for it, and not in this process. */
+    readonly reviewContainer?: ReviewContainer;
 }
 
 /** Why the ticket needs a person before anything runs: the stop checks, and a reviewer account that is not set up. */
@@ -161,12 +164,20 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
             const findingsPath = path.join(dir, "findings.json");
             // The Story's numbered criteria go into the prompt; a Story that cannot be read reviews as before, and the prompt says so.
             const criteria = await w.workTracker.getIssue(task.parent.key).then((story) => (story ? acceptanceCriteria(story.description) : null), () => null);
+            // Only the git host identity is the reviewer's; the tracker and page reads stay on the person's own Jira email and token, a pair that matches.
+            const reviewEnv = { ...reviewerHostEnv(w.gitHostKind ?? "github", w.reviewer.token, w.reviewer.email), [UNATTENDED_CHECK_ENV]: "1" };
+            let boxed: ReviewContainerRun | null = null;
             try {
+                try {
+                    boxed = w.reviewContainer ? await w.reviewContainer.start({ sourceBranch: pr.sourceBranch, sourceCommit: headBefore, findingsDir: dir, extraEnv: reviewEnv }) : null;
+                } catch (err) {
+                    return { ok: false, reason: `the review container could not be started: ${err instanceof Error ? err.message : String(err)}` };
+                }
                 const ran = await run("review run")(buildReviewerPrompt({ repo: pr.repo, prId: String(pr.id), cli: w.cli, findingsPath, storyKey: task.parent.key, criteria }), {
                     cwd: w.cwd,
                     timeoutMs: w.timeoutMs,
-                    // Only the git host identity is the reviewer's; the tracker and page reads stay on the person's own Jira email and token, a pair that matches.
-                    env: { ...reviewerHostEnv(w.gitHostKind ?? "github", w.reviewer.token, w.reviewer.email), [UNATTENDED_CHECK_ENV]: "1" },
+                    env: reviewEnv,
+                    ...(boxed ? { launch: boxed.launch } : {}),
                 });
                 if (!ran.ok) return { ok: false, reason: `the reviewer run did not finish: ${ran.summary}` };
                 let raw: string;
@@ -192,6 +203,7 @@ export function yoloRun(w: YoloWiring): (task: DevTask) => Promise<DevTaskOutcom
                 const decision = ownDecisionCount(activity, reviewerAccount) > decisionsBefore ? reviewDecisionOnHead(activity, reviewerAccount) : "none";
                 return { ok: true, review: { findings, decision, head } };
             } finally {
+                await boxed?.cleanup();
                 await rm(dir, { recursive: true, force: true });
             }
         },

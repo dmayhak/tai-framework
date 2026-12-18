@@ -778,6 +778,40 @@ describe("one listing per look, a dirty tree, and the process layer (TAI-633, PR
         }
     });
 
+    it("runHeadlessClaude with a launch runs that command with the Claude arguments inside it, with only the launch's environment, and stops it when the run ends (TAI-869)", async () => {
+        const wrapper = await fakeClaude('echo "args: $*"; echo "secret: ${HOST_SECRET:-none}"; exit 0');
+        try {
+            let stops = 0;
+            const launch = { bin: wrapper.bin, args: (a: readonly string[]) => ["boxed", ...a], env: { PATH: process.env["PATH"] ?? "" }, stop: () => void stops++ };
+            const prev = process.env["HOST_SECRET"];
+            process.env["HOST_SECRET"] = "leaks";
+            try {
+                const r = await runHeadlessClaude("do it", { cwd: tmpdir(), timeoutMs: 20_000, launch });
+                assert.equal(r.ok, true);
+                assert.match(r.summary, /args: boxed -p do it --permission-mode acceptEdits/);
+                assert.match(r.summary, /secret: none/, "the run's environment is the launch's, not this process's");
+            } finally {
+                if (prev === undefined) delete process.env["HOST_SECRET"];
+                else process.env["HOST_SECRET"] = prev;
+            }
+            assert.ok(stops >= 1, "the container is removed when the run ends");
+        } finally {
+            await wrapper.cleanup();
+        }
+    });
+
+    it("runHeadlessClaude with a launch removes the container when the run is stopped for its timeout (TAI-869)", async () => {
+        const slow = await fakeClaude("echo started\nsleep 30 &\nwait");
+        try {
+            let stops = 0;
+            const r = await runHeadlessClaude("p", { cwd: tmpdir(), timeoutMs: 300, killGraceMs: 300, launch: { bin: slow.bin, args: (a) => [...a], env: { PATH: process.env["PATH"] ?? "" }, stop: () => void stops++ } });
+            assert.equal(r.ok, false);
+            assert.ok(stops >= 1);
+        } finally {
+            await slow.cleanup();
+        }
+    });
+
     it("runHeadlessClaude names the timeout when the run honours the stop, and does not signal the group again", async () => {
         const polite = await fakeClaude("echo started\nsleep 30 &\nwait");
         try {
