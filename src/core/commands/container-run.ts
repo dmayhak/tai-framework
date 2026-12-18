@@ -16,7 +16,7 @@
 
 import { execFile, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { access, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -255,8 +255,10 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                 const tree = path.join(scratch, "tree");
                 const origin = (await exec("git", ["remote", "get-url", "origin"], { cwd: deps.cwd })).stdout.trim();
                 await exec("git", ["clone", "-q", "--no-hardlinks", deps.cwd, tree]);
-                await exec("git", ["remote", "set-url", "origin", stripUrlCredentials(origin)], { cwd: tree });
+                await exec("git", ["remote", "set-url", "origin", origin], { cwd: tree });
                 await exec("git", ["fetch", "-q", "origin", `+refs/heads/${input.sourceBranch}:refs/remotes/origin/${input.sourceBranch}`], { cwd: tree });
+                // Only after the fetch, which may need the credential: the tree the container sees then keeps none.
+                await exec("git", ["remote", "set-url", "origin", stripUrlCredentials(origin)], { cwd: tree });
                 await exec("git", ["checkout", "-q", "--detach", input.sourceCommit], { cwd: tree });
                 // The Claude permission rules are the person's own and are not in git, so they are copied into the clone.
                 const rules = path.join(deps.cwd, ".claude", "settings.local.json");
@@ -271,6 +273,8 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                 if (!loginFile && !hasTokenLogin) {
                     throw new Error(`no Claude login for the container: ${claudeLogin} is missing and neither ANTHROPIC_API_KEY nor CLAUDE_CODE_OAUTH_TOKEN is set`);
                 }
+                // The TAI install is mounted whole, and in a person's own checkout it holds their `.env`: each such file is covered by an empty one.
+                const envMasks = (await readdir(deps.taiHome).catch(() => [] as string[])).filter((n) => n.startsWith(".env") && n !== ".env.example");
                 const name = `tai-review-${randomBytes(4).toString("hex")}`;
                 const spec: PodmanRunSpec = {
                     image: imageName,
@@ -285,6 +289,7 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                         { host: tree, container: WORKDIR, readOnly: false },
                         { host: input.findingsDir, container: input.findingsDir, readOnly: false },
                         { host: deps.taiHome, container: deps.taiHome, readOnly: true },
+                        ...envMasks.map((n) => ({ host: "/dev/null", container: path.join(deps.taiHome, n), readOnly: true })),
                         ...(loginFile ? [{ host: claudeLogin, container: `${CONTAINER_HOME}/.claude/.credentials.json`, readOnly: true }] : []),
                     ],
                 };

@@ -158,13 +158,16 @@ describe("createReviewContainer (TAI-869)", () => {
         const removed: string[] = [];
         const findings = path.join(f.root, "findings");
         await mkdir(findings);
+        const taiHome = path.join(f.root, "tai-home");
+        await mkdir(taiHome);
+        for (const n of [".env", ".env.local", ".env.example"]) await writeFile(path.join(taiHome, n), "X=1\n");
         const login = path.join(f.root, "login.json");
         await writeFile(login, "{}");
         try {
             const head = (await readFile(path.join(f.root, "head"), "utf8")).trim();
             const container = createReviewContainer({
                 cwd: f.clone,
-                taiHome: "/home/del/.tai-framework",
+                taiHome,
                 env: { TAI_BACKEND: "jira", TAI_JIRA_API_TOKEN: "jira-secret", GITHUB_TOKEN: "bob-github", PATH: "/usr/bin" },
                 claudeLogin: login,
                 exec: fakeExec(calls),
@@ -175,6 +178,10 @@ describe("createReviewContainer (TAI-869)", () => {
             assert.equal(builds.length, 2, "the base, then the review image");
             assert.match(builds[1]!.args.join(" "), /--build-arg BASE=tai-base:[0-9a-f]{12}/);
 
+            const mounts = run.launch.args([]).flatMap((x, i, all) => (all[i - 1] === "-v" ? [x] : []));
+            assert.ok(mounts.includes(`/dev/null:${path.join(taiHome, ".env")}:ro`), "the install's .env is covered by an empty file");
+            assert.ok(mounts.includes(`/dev/null:${path.join(taiHome, ".env.local")}:ro`));
+            assert.ok(!mounts.some((m) => m.includes(".env.example")), "the example file is not hidden");
             const argv = run.launch.args(["-p", "hello", "--permission-mode", "acceptEdits"]);
             assert.equal(run.launch.bin, "podman");
             assert.deepEqual(argv.slice(-4), ["-p", "hello", "--permission-mode", "acceptEdits"]);
