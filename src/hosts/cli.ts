@@ -196,6 +196,7 @@ import { cloneEnvironment, cloneIsGitRepo, parseServiceRunArgs, parseServiceSetu
 import { PROJECTS_FILE, resolveServiceRoot, runServiceSetup, type ProjectEntry } from "../core/service/setup.js";
 import { runServiceTick } from "../core/service/run.js";
 import { writeFile } from "node:fs/promises";
+import { createReviewContainer, reviewContainerEnabled } from "../core/commands/container-run.js";
 import { buildDevPrompt, cliCommand, devRunTimeoutMs, runHeadlessClaude, stopRunsOnInterrupt, wasInterrupted, isUnattendedCheck } from "../core/commands/headless-claude.js";
 import { assertCleanTree, branchHasCommitsBeyond, checkoutPosition, resumeBranchFor, prepareCleanDefaultBranch, prepareForTicket } from "../core/commands/dev-tasks-git.js";
 import { PauseReads, pausedAwareHandoff, sleepUnlessInterrupted, UsageLimitLatch, wasPausedOnLimit } from "../core/commands/usage-limit.js";
@@ -2757,8 +2758,15 @@ async function main(): Promise<void> {
         const pauses = new PauseReads(async (key) => wasPausedOnLimit(config.backend.workTracker, key, await checkoutPosition(process.cwd())));
         const reviewerKind = await currentGitHostKind();
         const reviewerEnv = reviewerHostEnv(reviewerKind, process.env[REVIEWER_TOKEN_KEYS[reviewerKind]], process.env["TAI_REVIEWER_EMAIL"]);
+        // TAI-869: with TAI_REVIEW_IN_CONTAINER set, the review step runs in a container; any left behind by an earlier run is removed first.
+        const reviewContainer = yolo && reviewContainerEnabled() ? createReviewContainer({ cwd: process.cwd(), taiHome: defaultTaiHome(), env: process.env }) : null;
+        if (reviewContainer) {
+            const removed = await reviewContainer.removeLeftovers();
+            if (removed > 0) console.log(`Removed ${removed} review container${removed === 1 ? "" : "s"} an earlier run left behind.`);
+        }
         const yoloWiring = yolo
             ? {
+                  ...(reviewContainer ? { reviewContainer } : {}),
                   gitHost: gitDeps.gitHost,
                   repos: gitDeps.repos,
                   workTracker: config.backend.workTracker,

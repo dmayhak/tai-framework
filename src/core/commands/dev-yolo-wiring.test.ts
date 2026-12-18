@@ -173,6 +173,57 @@ describe("yoloRun wiring (TAI-634)", () => {
         );
     });
 
+    it("runs only the review in a container when one is configured: it is started for the PR's head, handed to the run, and cleaned up (TAI-869)", () => {
+        const seen: { prompt: string; launch?: unknown }[] = [];
+        const events: string[] = [];
+        const launch = { bin: "podman", args: (a: readonly string[]) => [...a], env: {}, stop: () => undefined };
+        const reviewContainer = {
+            removeLeftovers: async () => 0,
+            start: async (input: { sourceBranch: string; sourceCommit: string; findingsDir: string; extraEnv: Readonly<Record<string, string>> }) => {
+                events.push(`start ${input.sourceBranch} ${input.sourceCommit} ${JSON.stringify(input.extraEnv)} ${/yolo-review-/.test(input.findingsDir)}`);
+                return { launch, cleanup: async () => void events.push("cleanup") };
+            },
+        };
+        return world(
+            async ({ wiring, task }) => {
+                const out = await yoloRun({ ...wiring, reviewContainer, afterApproved: async () => ({ state: "handed-on", note: "merged" }) })(task);
+                assert.equal(out.state, "handed-on");
+                assert.equal(seen.find((s) => /automated Code Reviewer/.test(s.prompt))!.launch, launch, "the review run is launched in the container");
+                assert.equal(seen.find((s) => /You are working Jira ticket/.test(s.prompt))!.launch, undefined, "the build run is as it was");
+                assert.equal(events.length, 2);
+                assert.match(events[0]!, /^start .+ \{"GITHUB_TOKEN":"tok-reviewer-123","TAI_UNATTENDED_CHECK":"1"\} true$/);
+                assert.equal(events[1], "cleanup");
+            },
+            {
+                runClaude: async (prompt, options) => {
+                    seen.push({ prompt, ...(options.launch ? { launch: options.launch } : {}) });
+                    const file = /to (\S+findings\.json)/.exec(prompt)?.[1];
+                    if (file) await writeFile(file, FINDINGS(""));
+                    return { ok: true, summary: "" };
+                },
+            }
+        );
+    });
+
+    it("stops the review with the reason when its container cannot be started, and runs nothing (TAI-869)", () => {
+        const prompts: string[] = [];
+        return world(
+            async ({ wiring, task, handoffs }) => {
+                const reviewContainer = { removeLeftovers: async () => 0, start: async () => Promise.reject(new Error("containers/base.Containerfile is not on origin/main, so no image can be built")) };
+                const out = await yoloRun({ ...wiring, reviewContainer, afterApproved: async () => ({ state: "handed-on", note: "merged" }) })(task);
+                assert.notEqual(out.state, "handed-on");
+                assert.ok(!prompts.some((p) => /automated Code Reviewer/.test(p)), "no review run was made");
+                assert.match(handoffs.join("\n"), /the review container could not be started: containers\/base.Containerfile is not on origin\/main/);
+            },
+            {
+                runClaude: async (prompt) => {
+                    prompts.push(prompt);
+                    return { ok: true, summary: "" };
+                },
+            }
+        );
+    });
+
     it("runs the Bitbucket reviewer as its own email and token pair (TAI-824)", () => {
         const seen: { prompt: string; env?: Readonly<Record<string, string>> }[] = [];
         return world(

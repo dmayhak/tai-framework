@@ -25,8 +25,22 @@ export function devRunTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
     return Math.round(minutes * 60_000);
 }
 
+/**
+ * TAI-869: a way to start the run other than `claude` in this process: a command that wraps the Claude arguments (a container run),
+ * the whole environment that command gets, and `stop`, which removes what the command made (the container) once the run is over or
+ * is stopped. `stop` runs more than once, so it must be safe to repeat.
+ */
+export interface HeadlessLaunch {
+    readonly bin: string;
+    readonly args: (claudeArgs: readonly string[]) => readonly string[];
+    readonly env: Readonly<Record<string, string>>;
+    readonly stop: () => void;
+}
+
 export interface HeadlessRunOptions {
     readonly cwd: string;
+    /** Where the run is started: by default `claude` in this process, with this process's environment and `env` below. */
+    readonly launch?: HeadlessLaunch;
     readonly timeoutMs: number;
     /** The Claude executable; `claude` unless the machine says otherwise. */
     readonly bin?: string;
@@ -300,8 +314,11 @@ export function runEnv(extra?: Readonly<Record<string, string>>): NodeJS.Process
  */
 export function runHeadlessClaude(prompt: string, options: HeadlessRunOptions): Promise<HeadlessRunResult> {
     return new Promise((resolve) => {
-        const bin = options.bin ?? "claude";
-        const child = spawn(bin, ["-p", prompt, "--permission-mode", "acceptEdits"], { cwd: options.cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: runEnv(options.env) });
+        const claudeArgs = ["-p", prompt, "--permission-mode", "acceptEdits"] as const;
+        const bin = options.launch?.bin ?? options.bin ?? "claude";
+        const child = options.launch
+            ? spawn(bin, [...options.launch.args(claudeArgs)], { cwd: options.cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...options.launch.env } })
+            : spawn(bin, claudeArgs, { cwd: options.cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: runEnv(options.env) });
         if (child.pid !== undefined) activeGroups.add(child.pid);
         let tail = "";
         let settled = false;
@@ -318,6 +335,8 @@ export function runHeadlessClaude(prompt: string, options: HeadlessRunOptions): 
         const stopped = (): HeadlessRunResult => notFinished(stoppedSummary(options.timeoutMs));
         const killGroup = (signal: NodeJS.Signals): void => {
             if (settled) return; // the group is gone and its id may belong to something else by now
+            // The client's own stop does not always reach the container (a SIGKILL cannot be passed on), so it is removed by name.
+            if (signal === "SIGKILL") options.launch?.stop();
             try {
                 if (child.pid !== undefined) process.kill(-child.pid, signal);
             } catch {
@@ -327,6 +346,7 @@ export function runHeadlessClaude(prompt: string, options: HeadlessRunOptions): 
         const finish = (result: HeadlessRunResult): void => {
             if (settled) return;
             settled = true;
+            options.launch?.stop();
             if (child.pid !== undefined) activeGroups.delete(child.pid);
             clearTimeout(timer);
             clearTimeout(killTimer);
