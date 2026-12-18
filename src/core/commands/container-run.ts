@@ -158,6 +158,9 @@ export function buildPodmanRunArgs(spec: PodmanRunSpec): string[] {
         "/tmp:rw,mode=1777",
         "--tmpfs",
         `${spec.home}:rw,mode=1777`,
+        // A file mounted under the home would make its folder root's, and Claude could not save its session there.
+        "--tmpfs",
+        `${spec.home}/.claude:rw,mode=1777`,
         "--env-file",
         spec.envFile,
         "-w",
@@ -319,7 +322,8 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
                     if (v !== undefined) hostEnv[key] = v;
                 }
                 return {
-                    launch: { bin: "podman", args: (claudeArgs) => [...head, "claude", ...claudeArgs], env: hostEnv, stop: () => removeNow(name) },
+                    // The findings folder is outside the tree, so Claude is told it may write there (its permission mode stops at the working directory).
+                    launch: { bin: "podman", args: (claudeArgs) => [...head, "claude", "--add-dir", input.findingsDir, ...claudeArgs], env: hostEnv, stop: () => removeNow(name) },
                     cleanup,
                 };
             } catch (err) {

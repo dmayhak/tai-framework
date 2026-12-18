@@ -187,7 +187,8 @@ describe("createReviewContainer (TAI-869)", () => {
             const argv = run.launch.args(["-p", "hello", "--permission-mode", "acceptEdits"]);
             assert.equal(run.launch.bin, "podman");
             assert.deepEqual(argv.slice(-4), ["-p", "hello", "--permission-mode", "acceptEdits"]);
-            assert.equal(argv[argv.length - 5], "claude");
+            assert.deepEqual(argv.slice(-7, -4), ["claude", "--add-dir", findings], "the findings folder, outside the tree, may be written");
+            assert.ok(argv.includes(`/home/runner/.claude:rw,mode=1777`), "Claude's own folder is writable even with the login file mounted in it");
             assert.ok(argv.includes("--label"));
             // The tree mounted at /work is the PR's head, without the service clone's .env.
             const tree = argv[argv.indexOf("-v") + 1]!.split(":")[0]!;

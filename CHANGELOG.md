@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 203 (2026-12-17)
+
+**TAI-877 (Dev TAI-878): two defects of the review container, found by its live check (TAI-870).** The check ran the review step on a real PR in a real container, with Reba's review posted from inside it, and showed what the offline tests could not.
+
+* The findings folder is outside the container's working directory, so Claude's permission mode refused to write the findings file. The container's `claude` is now started with `--add-dir <findings folder>`.
+* The login file mounted under `/home/runner/.claude` made that folder root's, so Claude could not save its session. The folder is now a tmpfs of its own, with the file mounted into it.
+* Checked live: probe run in the same image (Reba's token and not Bob's, no `.env` in the tree, none non-empty in the install, read-only root), then a review run on a throwaway PR that posted its review and left a findings file, and no container behind.
+
 ## rev 202 (2026-12-17)
 
 **TAI-868 (Dev TAI-869): the unattended review step can run in a podman container.** The first step of the design in the ADR "Run unattended Dev work in podman containers, one step per container" (TAI-859, TAI-860). Today every step of an unattended run is a `claude -p` process in the service's clone, as the person's user, with the clone's `.env` and the only separation a filter on the environment.
