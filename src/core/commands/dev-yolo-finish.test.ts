@@ -24,7 +24,7 @@ interface Run {
     log: string[];
     handoffs: string[];
     keys: string[];
-    pr: { sourceCommit: string; state: string; statuses: { key: string; state: string }[]; approvedBy: HumanRef[]; mergeResult: { ok: boolean; reason?: string }; mergeThrows?: boolean; mergedAfterThrow?: boolean; commentFails?: boolean };
+    pr: { sourceCommit: string; state: string; statuses: { key: string; state: string }[]; approvedBy: HumanRef[]; mergeResult: { ok: boolean; reason?: string }; mergeThrows?: boolean; mergedAfterThrow?: boolean; commentFails?: boolean; paths: string[]; pathsFail?: boolean };
     verdict: { text: string | null; ok: boolean };
     tracker: ReturnType<typeof createFilesystemBackend>["workTracker"];
 }
@@ -44,7 +44,7 @@ async function world(run: (r: Run) => Promise<void>, over: { subtask?: SubtaskTy
         const log: string[] = [];
         const handoffs: string[] = [];
         const keys: string[] = [];
-        const state: Run["pr"] = { sourceCommit: HEAD, state: "open", statuses: [{ key: "ci", state: "successful" }, { key: "tai-check", state: "successful" }], approvedBy: [BOT], mergeResult: { ok: true } };
+        const state: Run["pr"] = { paths: ["src/a.ts"], sourceCommit: HEAD, state: "open", statuses: [{ key: "ci", state: "successful" }, { key: "tai-check", state: "successful" }], approvedBy: [BOT], mergeResult: { ok: true } };
         const verdict: Run["verdict"] = { text: "Verified: all 1 criteria met", ok: true };
         const ref = () => ({
             id: 7, repo: "o/r", title: "t", sourceCommit: state.sourceCommit, state: state.state, url: "https://pr/7", sourceBranch: "b", destinationBranch: "main", author: ME, createdAt: "", updatedAt: "",
@@ -72,6 +72,10 @@ async function world(run: (r: Run) => Promise<void>, over: { subtask?: SubtaskTy
             workTracker: backend.workTracker,
             projectKey: "TAI",
             pullRequest: async () => ref(),
+            changedPaths: async () => {
+                if (state.pathsFail) throw new Error("git fetch failed");
+                return state.paths;
+            },
             checkCommand: "npm test",
             // TAI-714: no real waiting in a test; each sleep is logged so a test can count them.
             ciWait: { maxMs: 60_000, intervalMs: 20_000, sleep: async (ms) => void log.push(`sleep ${ms}`) },
@@ -242,6 +246,45 @@ describe("finishApproved CI wait (TAI-714)", () => {
             pr.statuses = [{ key: "tai-check", state: "successful" }];
             const out = await finishApproved({ ...deps, requireCi: false })(task, "https://pr/7");
             assert.equal(out.state, "handed-on");
+            assert.deepEqual(log.filter((l) => l.startsWith("sleep")), []);
+        }));
+});
+
+describe("finishApproved and the container definitions (TAI-871)", () => {
+    it("does not merge a PR that changes the container definitions, and names the files", () =>
+        world(async ({ deps, task, log, handoffs, pr }) => {
+            pr.paths = ["src/a.ts", "containers/base.Containerfile", "containers/review.Containerfile"];
+            const out = await finishApproved(deps)(task, "https://pr/7");
+            assert.equal(out.state, "waiting");
+            assert.ok(!log.some((l) => l.startsWith("merge")), "no merge call");
+            assert.ok(!log.includes("verify"));
+            assert.match(handoffs[0]!, /containers\/base\.Containerfile, containers\/review\.Containerfile/);
+            assert.match(handoffs[0]!, /a person merges/);
+            assert.ok(!handoffs[0]!.includes("src/a.ts"), "only the definitions are named");
+        }));
+
+    it("merges a PR that does not touch them, as before (a folder with a similar name is not the definitions)", () =>
+        world(async ({ deps, task, log, pr }) => {
+            pr.paths = ["src/a.ts", "docs/containers/notes.md", "containers-old/x"];
+            const out = await finishApproved(deps)(task, "https://pr/7");
+            assert.notEqual(out.state, "waiting");
+            assert.ok(log.some((l) => l.startsWith("merge")));
+        }));
+
+    it("does not merge when the changed files cannot be listed, and says why", () =>
+        world(async ({ deps, task, log, handoffs, pr }) => {
+            pr.pathsFail = true;
+            const out = await finishApproved(deps)(task, "https://pr/7");
+            assert.equal(out.state, "waiting");
+            assert.ok(!log.some((l) => l.startsWith("merge")));
+            assert.match(handoffs[0]!, /could not be listed \(git fetch failed\)/);
+        }));
+
+    it("stops before waiting for CI, so a definitions change does not cost a wait", () =>
+        world(async ({ deps, task, log, pr }) => {
+            pr.paths = ["containers/base.Containerfile"];
+            pr.statuses = [];
+            await finishApproved(deps)(task, "https://pr/7");
             assert.deepEqual(log.filter((l) => l.startsWith("sleep")), []);
         }));
 });

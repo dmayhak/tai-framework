@@ -34,8 +34,11 @@ export function reviewContainerEnabled(env: NodeJS.ProcessEnv = process.env): bo
     return v === "true" || v === "1";
 }
 
+/** The folder the definitions live in: a PR that changes anything under it is merged by a person, never by an unattended run (TAI-871). */
+export const DEFINITIONS_DIR = "containers/";
+
 /** The definitions in the repo, in build order: the base, then the image the step runs. */
-export const DEFINITION_FILES = ["containers/base.Containerfile", "containers/review.Containerfile"] as const;
+export const DEFINITION_FILES = [`${DEFINITIONS_DIR}base.Containerfile`, `${DEFINITIONS_DIR}review.Containerfile`] as const;
 
 /** The label every container this module makes carries, so a container left behind can be found and removed. */
 export const CONTAINER_LABEL = "tai.service=review";

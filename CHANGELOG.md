@@ -2,6 +2,15 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 204 (2026-12-17)
+
+**TAI-871 (Dev TAI-879): DEV-YOLO does not merge a PR that changes the container definitions.** Rule 3 of the podman ADR (TAI-859/860): a human merges changes to `containers/`. Until now nothing stopped an unattended run from merging an approved PR that changed them, which would let a run change the box it runs in.
+
+* `finishApproved` lists the PR's changed paths after the gate passes and before the CI wait. Any path under `containers/` stops the ticket with a `Handoff:` that names the files and says a person merges it. Paths that only look alike (`docs/containers/`, `containers-old/`) do not stop it.
+* The paths come from a `git diff --name-only --no-renames` of `origin/<default>...<head>` in the service clone, after fetching both branches; a file moved out of the folder is listed under its old path. When they cannot be listed, the ticket stops with that reason: a PR with unknown files is not merged.
+* The folder is one constant, `DEFINITIONS_DIR`, in `container-run.ts`. `git-pr merge` by a person is unchanged.
+* Tests: four for the stop (names the files, merges a PR without them, a failed listing, no CI wait), two with real git for the path listing (including a rename out of the folder).
+
 ## rev 203 (2026-12-17)
 
 **TAI-877 (Dev TAI-878): two defects of the review container, found by its live check (TAI-870).** The check ran the review step on a real PR in a real container, with Reba's review posted from inside it, and showed what the offline tests could not.
