@@ -33,8 +33,9 @@ export class DirtyTreeError extends PrepareStopError {
 /** The default branch name from `origin/HEAD`, or `main` when the clone does not record one. */
 export async function defaultBranch(cwd: string): Promise<string> {
     try {
-        const ref = (await execFileAsync("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { cwd })).stdout.trim();
-        return ref.replace(/^origin\//, "") || "main";
+        const ref = (await execFileAsync("git", ["symbolic-ref", "refs/remotes/origin/HEAD"], { cwd })).stdout.trim();
+        // The full name is read: `--short` answers `remotes/origin/main` when a local ref is also called `origin/main`.
+        return ref.replace(/^refs\/remotes\/origin\//, "") || "main";
     } catch {
         return "main";
     }
@@ -51,7 +52,7 @@ export async function changedPaths(cwd: string, pr: { readonly sourceBranch: str
     assertSafeBranchName(pr.sourceBranch);
     if (!/^[0-9a-f]{7,64}$/i.test(pr.sourceCommit)) throw new Error(`"${pr.sourceCommit}" is not a commit id`);
     await runRemoteGit(["fetch", "-q", "origin", `+refs/heads/${base}:refs/remotes/origin/${base}`, `+refs/heads/${pr.sourceBranch}:refs/remotes/origin/${pr.sourceBranch}`], cwd);
-    const { stdout } = await execFileAsync("git", ["diff", "--name-only", "--no-renames", "-z", `origin/${base}...${pr.sourceCommit}`], { cwd, maxBuffer: 64 * 1024 * 1024 });
+    const { stdout } = await execFileAsync("git", ["diff", "--name-only", "--no-renames", "-z", `refs/remotes/origin/${base}...${pr.sourceCommit}`], { cwd, maxBuffer: 64 * 1024 * 1024 });
     return stdout.split("\0").filter((p) => p !== "");
 }
 

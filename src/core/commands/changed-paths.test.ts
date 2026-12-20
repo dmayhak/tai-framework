@@ -47,6 +47,21 @@ describe("changedPaths (TAI-871)", () => {
         }
     });
 
+    for (const originHead of ["set", "unset"]) {
+        it(`diffs against the fetched default branch, not a local branch with its short name (origin/HEAD ${originHead})`, async () => {
+            const f = await fixture();
+            try {
+                if (originHead === "unset") git(f.clone, "remote", "set-head", "origin", "--delete");
+                git(f.clone, "fetch", "-q", "origin", "TAI-1-x");
+                git(f.clone, "branch", "origin/main", f.commit);
+                const paths = await changedPaths(f.clone, { sourceBranch: "TAI-1-x", sourceCommit: f.commit });
+                assert.ok(paths.includes("containers/base.Containerfile"), JSON.stringify(paths));
+            } finally {
+                await f.cleanup();
+            }
+        });
+    }
+
     it("throws, and does not answer 'nothing changed', when the commit or the branch is unknown", async () => {
         const f = await fixture();
         try {
