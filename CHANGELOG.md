@@ -8,6 +8,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 
 * `finishApproved` lists the PR's changed paths after the gate passes and before the CI wait. Any path under `containers/` stops the ticket with a `Handoff:` that names the files and says a person merges it. Paths that only look alike (`docs/containers/`, `containers-old/`) do not stop it.
 * The paths come from a `git diff --name-only --no-renames` of `origin/<default>...<head>` in the service clone, after fetching both branches; a file moved out of the folder is listed under its old path. When they cannot be listed, the ticket stops with that reason: a PR with unknown files is not merged.
+* The image build and the service's clone fast-forward name the host's branch in full (`refs/remotes/origin/<branch>`). A local branch called `origin/main` would otherwise be read in its place, so unmerged definitions could be built. Found in review.
 * The folder is one constant, `DEFINITIONS_DIR`, in `container-run.ts`. `git-pr merge` by a person is unchanged.
 * Tests: four for the stop (names the files, merges a PR without them, a failed listing, no CI wait), two with real git for the path listing (including a rename out of the folder).
 

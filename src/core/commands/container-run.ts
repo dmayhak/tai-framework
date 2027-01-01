@@ -233,7 +233,7 @@ export function createReviewContainer(deps: ContainerDeps): ReviewContainer {
         const contents: string[] = [];
         for (const file of DEFINITION_FILES) {
             try {
-                contents.push((await exec("git", ["show", `origin/${branch}:${file}`], { cwd: deps.cwd })).stdout);
+                contents.push((await exec("git", ["show", `refs/remotes/origin/${branch}:${file}`], { cwd: deps.cwd })).stdout);
             } catch {
                 throw new Error(`${file} is not on origin/${branch}, so no image can be built: the container definitions have to be merged first`);
             }

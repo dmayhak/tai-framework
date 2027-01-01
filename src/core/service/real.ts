@@ -116,7 +116,7 @@ export function realRefreshGit(clonePath: string): RefreshGit {
             defaultBranch: await defaultBranch(clonePath),
             clean: (await readWorkingTree(clonePath, ".tai")).porcelain.trim() === "",
         }),
-        fastForward: async (branch) => void (await git("merge", "--ff-only", `origin/${branch}`)),
+        fastForward: async (branch) => void (await git("merge", "--ff-only", `refs/remotes/origin/${branch}`)),
     };
 }
 

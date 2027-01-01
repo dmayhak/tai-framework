@@ -239,6 +239,38 @@ describe("createReviewContainer (TAI-869)", () => {
         }
     });
 
+    it("is not fooled by a local branch named origin/main: the definitions are the host's (TAI-879)", async () => {
+        const f = await fixture(true);
+        const calls: Call[] = [];
+        try {
+            const git = (...args: string[]): string => execFileSync("git", args, { cwd: f.clone, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+            git("remote", "set-head", "origin", "main");
+            git("checkout", "-q", "-b", "origin/main");
+            for (const file of DEFINITION_FILES) await writeFile(path.join(f.clone, file), "FROM unmerged\n");
+            git("commit", "-q", "-am", "unmerged definitions");
+            git("checkout", "-q", "main");
+            const head = (await readFile(path.join(f.root, "head"), "utf8")).trim();
+            const built: string[] = [];
+            const inner = fakeExec(calls);
+            const container = createReviewContainer({
+                cwd: f.clone,
+                taiHome: "/t",
+                env: { ANTHROPIC_API_KEY: "k" },
+                exec: async (file, args, options) => {
+                    if (file === "podman" && args[0] === "build") built.push(await readFile(args[args.indexOf("-f") + 1]!, "utf8"));
+                    return inner(file, args, options);
+                },
+                removeNow: () => undefined,
+            });
+            const run = await container.start({ sourceBranch: "TAI-1-x", sourceCommit: head, findingsDir: f.root, extraEnv: {} });
+            await run.cleanup();
+            assert.equal(built.length, 2);
+            assert.ok(built.every((text) => !text.includes("unmerged")), built.join(""));
+        } finally {
+            await f.cleanup();
+        }
+    });
+
     it("removes the containers left behind, by label, and says how many", async () => {
         const calls: Call[] = [];
         const removed: string[] = [];
