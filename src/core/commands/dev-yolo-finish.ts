@@ -19,6 +19,7 @@ import { isMergeConflict } from "./git-pr.js";
 import { yoloHandoff, type ConflictStop } from "./dev-yolo.js";
 import { describeVerificationStop, type RunEnd } from "./stop-reason.js";
 import { stampedAs } from "../storage/stamp.js";
+import { DEFINITIONS_DIR } from "./container-run.js";
 
 /** TAI-714: the bounded wait for a CI run. The elapsed time is the sum of the sleeps, so no clock is involved. */
 export interface CiWait {
@@ -47,6 +48,8 @@ export interface FinishDeps {
     readonly requireCi?: boolean;
     /** TAI-714: how long to wait for CI to appear and finish. Defaults to `DEFAULT_CI_WAIT`; the sleep is injectable for tests. */
     readonly ciWait?: CiWait;
+    /** TAI-871: the paths the PR changes against the default branch. A failure to list them stops the merge. */
+    readonly changedPaths: (pr: PullRequestRef) => Promise<readonly string[]>;
     /** The automated reviewer's account, named in the merge comment. */
     readonly reviewer: () => Promise<Pick<HumanRef, "id" | "displayName">>;
     /** Signs a comment as the Developer persona. */
@@ -131,6 +134,17 @@ export function finishApproved(deps: FinishDeps): (task: DevTask, prUrl: string)
             // TAI-714 (PR 58 review): a ticket the gate refuses anyway stops now, without waiting for CI first.
             const refusedEarly = await gateRefusal(live);
             if (refusedEarly) return await say(refusedEarly, "meet what the gate names, then merge it.");
+            // TAI-871: a change to the container definitions changes the box an unattended run works in, so a person merges it.
+            let paths: readonly string[];
+            try {
+                paths = await deps.changedPaths(live);
+            } catch (err) {
+                return await say(`the files this PR changes could not be listed (${errorText(err)}), so it was not merged: a change to ${DEFINITIONS_DIR} must be merged by a person.`, "merge it by hand after checking that it does not change the container definitions.");
+            }
+            const definitions = paths.filter((p) => p.startsWith(DEFINITIONS_DIR));
+            if (definitions.length > 0) {
+                return await say(`the PR changes the container definitions (${definitions.join(", ")}), which a person merges: an unattended run does not merge a change to the box it runs in.`, "review the change to the container definitions and merge the PR yourself.");
+            }
             const requireCi = deps.requireCi !== false;
             const wait = deps.ciWait ?? DEFAULT_CI_WAIT;
             // TAI-714: a CI run that has not appeared or has not finished is waited for, up to a bound; one that failed stops at once.

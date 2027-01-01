@@ -71,6 +71,7 @@ async function world(run: (w: { wiring: YoloWiring; task: DevTask; handoffs: str
             reviewer: { token: "tok-reviewer-123", email: "bot@b.co" },
             reviewerHost: { getCurrentUser: async () => ({ ...BOT, id: over.reviewerId ?? "bot" }) as HumanRef },
             handoff: async (_k, b) => void handoffs.push(b),
+            changedPaths: async () => ["src/a.ts"],
             runClaude: over.runClaude ?? (async (p) => (prompts.push(p), { ok: true, summary: "" })),
         };
         await run({ wiring, task: { issue: dev, parent: story }, handoffs, prompts });
