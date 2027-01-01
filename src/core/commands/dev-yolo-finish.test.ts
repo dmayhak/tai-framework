@@ -283,7 +283,7 @@ describe("finishApproved and the container definitions (TAI-871)", () => {
     it("stops before waiting for CI, so a definitions change does not cost a wait", () =>
         world(async ({ deps, task, log, pr }) => {
             pr.paths = ["containers/base.Containerfile"];
-            pr.statuses = [];
+            pr.statuses = [{ key: "tai-check", state: "successful" }]; // no CI result yet, so without the stop the run would wait
             await finishApproved(deps)(task, "https://pr/7");
             assert.deepEqual(log.filter((l) => l.startsWith("sleep")), []);
         }));
