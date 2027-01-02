@@ -36,11 +36,12 @@ export async function describeTaiInstall(root: string): Promise<TaiInstallState 
     const commit = await tryGit(["rev-parse", "--short", "HEAD"], root);
     if (!commit) return null;
     const branch = await tryGit(["symbolic-ref", "--short", "-q", "HEAD"], root);
-    const originHead = await tryGit(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"], root);
+    // The full name is read: `--short` answers `remotes/origin/main` when a local ref is also called `origin/main`.
+    const originHead = await tryGit(["symbolic-ref", "-q", "refs/remotes/origin/HEAD"], root);
     // A symref naming a branch that has no remote-tracking ref (origin repointed at another repo) is not a
     // recorded default: trusting it would warn that a clone on `main` is off its default `master` (TAI-594).
-    const recorded = originHead && (await tryGit(["rev-parse", "--verify", "--quiet", `refs/remotes/${originHead}`], root)) ? originHead : null;
-    return { root, branch: branch || null, commit, defaultBranch: recorded ? recorded.replace(/^origin\//, "") : null };
+    const recorded = originHead && (await tryGit(["rev-parse", "--verify", "--quiet", originHead], root)) ? originHead : null;
+    return { root, branch: branch || null, commit, defaultBranch: recorded ? recorded.replace(/^refs\/remotes\/origin\//, "") : null };
 }
 
 const USUAL_DEFAULTS: ReadonlySet<string> = new Set(["main", "master"]);

@@ -7,7 +7,7 @@ The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief
 **TAI-880 (Dev TAI-882): the default-branch refresh and the review read the host's branch by its full name.** Git reads the short `origin/<branch>` as a local branch of that name first.
 
 * The refresh could fast-forward local `main` to unmerged commits, and `review-prep` could diff against a local branch, showing the reviewer less than the PR changes, or read unmerged project rules.
-* All of these now name `refs/remotes/origin/<branch>`, including the merged-PR lookup and the ref `review-prep` tells the reviewer to read files from.
+* All of these now name `refs/remotes/origin/<branch>`, including the merged-PR lookup, the ref `review-prep` tells the reviewer to read files from, and the install warning's read of the default branch.
 * The README says a DEV-YOLO run never merges a PR that changes `containers/`.
 
 ## rev 204 (2026-12-17)

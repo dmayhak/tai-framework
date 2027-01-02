@@ -51,6 +51,25 @@ describe("TAI install state (TAI-522 ADR decision 4)", () => {
             await rm(dir, { recursive: true, force: true });
         }
     });
+    it("records the host's default even with a local branch named origin/<default> (TAI-882)", async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), "tai-install-state-"));
+        try {
+            const git = (...args: string[]): string => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+            git("init", "-q", "-b", "trunk");
+            git("config", "user.email", "t@example.com");
+            git("config", "user.name", "T");
+            await writeFile(path.join(dir, "a.txt"), "a");
+            git("add", ".");
+            git("commit", "-q", "-m", "one");
+            git("update-ref", "refs/remotes/origin/trunk", "HEAD");
+            git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+            git("branch", "origin/trunk");
+            assert.equal((await describeTaiInstall(dir))?.defaultBranch, "trunk");
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
     it("ignores an origin/HEAD that names a branch with no remote-tracking ref, so a repointed clone is not told it is off its default (TAI-594, PR 2 review)", async () => {
         const dir = await mkdtemp(path.join(tmpdir(), "tai-install-state-"));
         try {
