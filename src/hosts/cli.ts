@@ -140,7 +140,6 @@ import {
     projectContextBudgetFromEnv,
     projectContextStatus,
     readProjectContext,
-    readProjectContextAtRef,
     renderProjectContext,
     renderProjectContextStatus,
     writeProjectContextTemplate,
@@ -155,7 +154,7 @@ import { detectGitRemote } from "../core/commands/discovery.js";
 import { toPullRequestId, toRepoId, type GitHost, type GitMutationResult, type PullRequestComment, type PullRequestRef, type RepoId } from "../core/git/interface.js";
 import { loadPrReviewers, isEligibleReviewer, githubReviewers, reviewersNotRequested, type PrReviewer } from "../core/git/pr-reviewers.js";
 import { refreshLocalDefaultBranch, renderLocalFetchNote } from "../core/git/local-fetch.js";
-import { gatherDiff, gatherMergedDiff, readFileAtRef, readRenderedFindings, readReviewManifest, recordRenderedFindings, renderReviewPrep, writeReviewFiles } from "../core/git/review-prep.js";
+import { gatherDiff, gatherMergedDiff, readDestinationProjectContext, readRenderedFindings, readReviewManifest, recordRenderedFindings, renderReviewPrep, writeReviewFiles } from "../core/git/review-prep.js";
 import { renderPersonaTurn } from "../core/persona/turn.js";
 import {
     defaultPersonaFor,
@@ -2217,8 +2216,7 @@ async function main(): Promise<void> {
             // fetched) or the configured path is outside the repo.
             let projectContext = await loadProjectContextSection();
             if (diff.kind === "ok") {
-                const destRef = `origin/${pr.destinationBranch}`;
-                const atRef = await readProjectContextAtRef(process.cwd(), destRef, (rel) => readFileAtRef(process.cwd(), destRef, rel));
+                const atRef = await readDestinationProjectContext(process.cwd(), pr.destinationBranch);
                 if (!atRef.outsideRepo) projectContext = renderProjectContext(atRef.context, projectContextBudgetFromEnv());
             }
 

@@ -131,7 +131,7 @@ for the new code). `review-prep` still writes the complete diff, which you read 
 - **A review is of one commit.** If the author pushes after `review-prep`, run `review-prep` again and
   review what changed before approving; an approval of a commit that was not prepared is refused.
 - **Context beyond the diff comes from the PR's branch, not from the disk.** `review-prep`'s
-  "Your checkout" section gives the command (`git show origin/<branch>:<path>`) and says whether
+  "Your checkout" section gives the command (`git show refs/remotes/origin/<branch>:<path>`) and says whether
   the working tree is the PR's code. When it is not, never report tests or lint as verified;
   say what was not run.
 - **The decision:** `{{TAI_CLI}} git-pr review <REPO> [PR-ID] <approve|requestChanges> [COMMENT]` —

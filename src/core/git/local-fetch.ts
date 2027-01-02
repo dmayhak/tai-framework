@@ -83,9 +83,10 @@ async function tryRemoteGit(args: readonly string[], cwd: string): Promise<strin
  *  Not covered: a default branch renamed upstream whose old `origin/<branch>` ref still exists,
  *  since a plain `git fetch` does not prune it and the symref then looks valid. */
 async function resolveDefaultBranch(cwd: string): Promise<string | null> {
-    const symref = await tryGit(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd);
-    if (symref && (await tryGit(["rev-parse", "--verify", "--quiet", `refs/remotes/${symref}`], cwd))) {
-        return symref.replace(/^origin\//, "");
+    // The full name is read: `--short` answers `remotes/origin/main` when a local ref is also called `origin/main`.
+    const symref = await tryGit(["symbolic-ref", "refs/remotes/origin/HEAD"], cwd);
+    if (symref && (await tryGit(["rev-parse", "--verify", "--quiet", symref], cwd))) {
+        return symref.replace(/^refs\/remotes\/origin\//, "");
     }
 
     const lsRemote = await tryRemoteGit(["ls-remote", "--symref", "origin", "HEAD"], cwd);
@@ -135,7 +136,7 @@ export async function refreshLocalDefaultBranch(
     const defaultBranch = await resolveDefaultBranch(cwd);
     if (!defaultBranch) return { kind: "fetch-failed", message: "could not resolve origin's default branch" };
 
-    const remoteRef = `origin/${defaultBranch}`;
+    const remoteRef = `refs/remotes/origin/${defaultBranch}`;
     const remoteSha = await tryGit(["rev-parse", remoteRef], cwd);
     if (!remoteSha) return { kind: "fetch-failed", message: `${remoteRef} not found after fetch` };
 
