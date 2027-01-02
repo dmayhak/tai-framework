@@ -11,6 +11,7 @@ import {
     OUTPUT_BUDGET,
     assertSafeBranchName,
     gatherDiff,
+    readDestinationProjectContext,
     gatherMergedDiff,
     normalizeRemoteUrl,
     renderChanges,
@@ -407,10 +408,36 @@ describe("gatherDiff (real git)", () => {
             const d = await gatherDiff({ cwd: clone, repo: "acme/widgets", sourceBranch: "feature", destinationBranch: "master" });
             assert.equal(d.kind, "ok");
             if (d.kind !== "ok") return;
-            assert.equal(d.range, "origin/master...origin/feature");
+            assert.equal(d.range, "refs/remotes/origin/master...refs/remotes/origin/feature");
             assert.match(d.stat, /2 files changed/);
             assert.deepEqual(d.files.map((f) => f.path).sort(), ["a.txt", "new file.txt"]);
             assert.match(d.files.find((f) => f.path === "a.txt")!.patch, /\+two/);
+        });
+    });
+
+    it("diffs the host's branches, not local branches named origin/<branch> (TAI-882)", async () => {
+        await withClone(async ({ clone }) => {
+            // Read by their short names these give an empty diff: the reviewer would see none of the PR.
+            await git(["branch", "origin/master", "feature"], clone);
+            await git(["branch", "origin/feature", "master"], clone);
+            const d = await gatherDiff({ cwd: clone, repo: "acme/widgets", sourceBranch: "feature", destinationBranch: "master" });
+            assert.equal(d.kind, "ok");
+            if (d.kind !== "ok") return;
+            assert.deepEqual(d.files.map((f) => f.path).sort(), ["a.txt", "new file.txt"]);
+            assert.equal(d.sourceRef, "refs/remotes/origin/feature");
+            assert.equal(await git(["show", `${d.sourceRef}:a.txt`], clone), "one\ntwo");
+        });
+    });
+
+    it("reads the destination's project rules from the host's branch, not a local one named origin/<branch> (TAI-882)", async () => {
+        await withClone(async ({ clone }) => {
+            await git(["checkout", "-b", "origin/master"], clone);
+            await writeFile(path.join(clone, "project-context.md"), "# Unmerged rules\n");
+            await git(["add", "."], clone);
+            await git(["commit", "-m", "unmerged rules"], clone);
+            await git(["checkout", "master"], clone);
+            const read = await readDestinationProjectContext(clone, "master", {});
+            assert.equal(read.context, null, "the host's master has no rules file");
         });
     });
 
@@ -689,6 +716,14 @@ describe("gatherMergedDiff (real git, TAI-546)", () => {
             if (d.kind !== "ok") return;
             assert.deepEqual(d.files.map((f) => f.path), ["a.txt"]);
             assert.match(d.files[0]!.patch, /\+two/);
+        });
+    });
+
+    it("looks for the merge on the host's branch, not a local one named origin/<branch> (TAI-882)", async () => {
+        await withMergedClone("merge", async ({ clone, head }) => {
+            await git(["branch", "origin/master", `${head}~1`], clone);
+            const d = await gatherMergedDiff({ cwd: clone, repo: "acme/widgets", destinationBranch: "master", sourceCommit: head });
+            assert.equal(d.kind, "ok", d.kind === "unavailable" ? d.reason : "");
         });
     });
 

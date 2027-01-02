@@ -2,6 +2,14 @@
 
 The revision history of `PROJECT_BRIEF.md`, newest first. Moved out of the brief on 2026-10-09 (TAI-486); the entries below rev 81 are unchanged from how they read there. The brief states what is true now; this file says how it got there.
 
+## rev 205 (2027-01-01)
+
+**TAI-880 (Dev TAI-882): the default-branch refresh and the review read the host's branch by its full name.** Git reads the short `origin/<branch>` as a local branch of that name first.
+
+* The refresh could fast-forward local `main` to unmerged commits, and `review-prep` could diff against a local branch, showing the reviewer less than the PR changes, or read unmerged project rules.
+* All of these now name `refs/remotes/origin/<branch>`, including the merged-PR lookup and the ref `review-prep` tells the reviewer to read files from.
+* The README says a DEV-YOLO run never merges a PR that changes `containers/`.
+
 ## rev 204 (2026-12-17)
 
 **TAI-871 (Dev TAI-879): DEV-YOLO does not merge a PR that changes the container definitions.** Rule 3 of the podman ADR (TAI-859/860): a human merges changes to `containers/`. Until now nothing stopped an unattended run from merging an approved PR that changed them, which would let a run change the box it runs in.

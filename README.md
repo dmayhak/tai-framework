@@ -349,7 +349,8 @@ something** with the merge gate's reasons. Picking a number does what that secti
 
 **CI and the merge gate.** A merge needs a CI result on the commit: at least one status that is not TAI's own check, and every
 one finished and successful. A commit with none yet (CI has not registered, right after a push) or with CI still running is
-refused, saying which, and `/tai-ready` lists the PR as waiting with the same sentence. A DEV-YOLO run waits up to five minutes for
+refused, saying which, and `/tai-ready` lists the PR as waiting with the same sentence. A DEV-YOLO run never merges a PR that changes anything under
+`containers/`, in any project: it hands the ticket to a person to merge. A DEV-YOLO run waits up to five minutes for
 CI to appear and finish before it stops and hands the ticket on. If CI cannot run on your account (Bitbucket out of Pipelines
 minutes, a private GitHub repo out of Actions minutes), turn the requirement off with `tai-settings set require-ci false` (settings are per person, so each teammate sets their own): no CI run
 is then needed, but one that is there and failed still blocks. It is an autonomy setting, so only a person on the Autonomy admins

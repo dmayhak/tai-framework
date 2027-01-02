@@ -81,6 +81,21 @@ describe("refreshLocalDefaultBranch", () => {
         }
     });
 
+    it("reads the host's branch, not a local one named origin/<branch>, and does not fast-forward to it (TAI-882)", async () => {
+        await withRemoteAndClone(async ({ local, taiRoot }) => {
+            const hosted = await git(["rev-parse", "master"], local);
+            await git(["checkout", "-b", "origin/master"], local);
+            await writeFile(path.join(local, "file.txt"), "unmerged\n");
+            await git(["commit", "-am", "unmerged"], local);
+            await git(["checkout", "master"], local);
+
+            const outcome = await refreshLocalDefaultBranch(local, taiRoot);
+
+            assert.deepEqual(outcome, { kind: "up-to-date", branch: "master" });
+            assert.equal(await git(["rev-parse", "master"], local), hosted);
+        });
+    });
+
     it("returns up-to-date when local already matches origin", async () => {
         await withRemoteAndClone(async ({ local, taiRoot }) => {
             const outcome = await refreshLocalDefaultBranch(local, taiRoot);
